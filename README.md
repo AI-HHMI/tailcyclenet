@@ -159,6 +159,26 @@ alone.
 A run folder contains `checkpoints/`, the effective `config.toml`, `keypoint_registry.toml` (the
 keypoint axis the model was trained on), and `provenance.toml` (the git commit).
 
+### Pose training precision
+
+Pose training defaults to **fp32 eager** (the trainer's existing TF32 setting is unchanged).
+`[training.speed]` defaults to `autocast_bf16 = []` and `compile = []`.
+Automatic encoder activation checkpointing is retained to fit smaller GPUs.
+The previous implicit bf16 encoder/decoder and compiled-encoder defaults slowed object-pose
+convergence, even though prediction heads and losses already ran in fp32.
+
+Speed-ups remain explicit, experimental opt-ins, for example:
+
+```toml
+[training.speed]
+autocast_bf16 = ["encoder", "decoder"]
+compile = ["encoder"]
+```
+
+Validate convergence on your dataset before enabling these options. Existing configs with
+explicit speed options keep them, including when resuming. Remove those overrides or set both
+lists to `[]` to use fp32 eager. Inference precision is controlled separately and is unchanged.
+
 ## 3. Train the detector
 
 The detector predicts a box per animal per camera and reproduces the crop the pose model was

@@ -4,12 +4,12 @@ encoder's activation checkpointing.
 A port of tracktail 0.6.2's `tracktail.model.speed` to this repo's model, which tracktail's own
 helper does not cover: the v7 MoE carries a SECOND decoder (E2, `set_decoder.SetDecoder`, a copy
 of the host's), and the staged unfreeze changes which encoder blocks need a backward mid-run.
-With the section absent training runs as if it said (measured on L4, report 88):
+With the section absent pose training uses fp32 eager execution:
 
     [training.speed]
     enabled = true
-    autocast_bf16 = ["encoder", "decoder"]   # bf16 inside these parts, fp32 handed back
-    compile = ["encoder"]                    # torch.compile per V-JEPA block
+    autocast_bf16 = []                       # explicit opt-in only
+    compile = []                             # explicit opt-in only
     encoder_activation_checkpointing = "auto"  # trainable blocks only, when memory needs it
 
 `encoder_activation_checkpointing` checkpoints only a block that will have a backward (trainable
@@ -27,6 +27,10 @@ keeps its own `set_scene_speed` levers. bf16 is used only on a CUDA GPU with NAT
 fp32) and compile only on CUDA with compute capability 7.0+ (triton's floor); otherwise those parts
 are skipped by name with the reason recorded, and training runs fp32 / eager.
 
+Reduced precision and compilation can change convergence even though heads stay fp32.
+Object-pose ablations found worse convergence with the previous defaults. Opt in only after
+checking accuracy on your task. TF32 follows the trainer's existing setting.
+
 Parts: `encoder` = the V-JEPA ViT; `decoder` = E1/E2 attention + MLP blocks (heads stay fp32).
 """
 from __future__ import annotations
@@ -40,8 +44,8 @@ AUTOCAST_PARTS = ('encoder', 'decoder')
 COMPILE_PARTS = ('encoder',)
 DEFAULTS = {
     'enabled': True,
-    'autocast_bf16': ['encoder', 'decoder'],
-    'compile': ['encoder'],
+    'autocast_bf16': [],
+    'compile': [],
     'encoder_activation_checkpointing': 'auto',
 }
 AUTO_CKPT_MIN_GB = 32.0

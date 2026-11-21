@@ -175,7 +175,9 @@ autocast_bf16 = ["encoder", "decoder"]
 compile = ["encoder"]
 ```
 
-Validate convergence on your dataset before enabling these options. Existing configs with
+`compile` used to leave the encoder blocks released by the staged unfreeze untrained (a block
+compiled while frozen kept ignoring gradients). The trainer now resets the compile cache when it
+unfreezes, but validate convergence on your dataset before enabling these options. Existing configs with
 explicit speed options keep them, including when resuming. Remove those overrides or set both
 lists to `[]` to use fp32 eager. Inference precision is controlled separately and is unchanged.
 

@@ -3,7 +3,8 @@ import pytest
 import torch
 
 from tailcyclenet.pose.model import build_model
-from tailcyclenet.pose.speed import DEFAULTS, apply_training_speedups, decoder_blocks, speed_options
+from tailcyclenet.pose.speed import (DEFAULTS, apply_training_speedups, decoder_blocks, patch_encoder_blocks,
+                                     reset_compiled, speed_options)
 from tests.helpers import SMALL
 
 BOX = {**SMALL, 'box_prompt': 'film'}
@@ -182,3 +183,40 @@ def test_defaults_preserve_fp32_forward_and_backward(monkeypatch):
     assert after.dtype == torch.float32
     torch.testing.assert_close(after, before, rtol=0, atol=0)
     torch.testing.assert_close(grad_after, grad_before, rtol=0, atol=0)
+
+
+class _Enc(torch.nn.Module):
+    """A stand-in encoder: `blocks` of plain MLPs, no scene wrapper needed."""
+
+    def __init__(self):
+        super().__init__()
+        self.blocks = torch.nn.ModuleList(
+            torch.nn.Sequential(torch.nn.Linear(8, 8), torch.nn.GELU(), torch.nn.Linear(8, 8)) for _ in range(2))
+
+
+@pytest.mark.slow
+def test_compiled_blocks_train_after_staged_unfreeze():
+    """torch.compile does not guard on `requires_grad`: a block compiled while frozen would stay
+    gradient-free after the staged unfreeze (the old compile default never trained the last 8
+    encoder blocks). `reset_compiled` must restore the graph."""
+    torch._dynamo.reset()
+    enc = _Enc()
+    model = torch.nn.Module()
+    model.scene_encoder = torch.nn.Module()
+    model.scene_encoder.encoder = enc
+    for p in enc.parameters():
+        p.requires_grad_(False)
+    patch_encoder_blocks(enc, True, False)
+    x = torch.randn(4, 8)
+    for blk in enc.blocks:
+        blk(x)                                     # compiled while frozen
+    for p in enc.parameters():
+        p.requires_grad_(True)
+    assert reset_compiled(model) is True
+    out = x
+    for blk in enc.blocks:
+        out = blk(out)
+    assert out.requires_grad
+    out.sum().backward()
+    assert all(p.grad is not None and p.grad.abs().sum() > 0 for p in enc.parameters())
+    assert reset_compiled(torch.nn.Module()) is False   # nothing compiled -> nothing to reset

@@ -8,6 +8,7 @@ output norms (upstream leaves `norms_block` frozen behind the trainable blocks).
 from __future__ import annotations
 
 from .optim import PoseDualOptimizer, embedding_ids, group_lr, route_param
+from .speed import reset_compiled
 
 
 def _norms_in_range(encoder, n_last: int) -> list[int]:
@@ -61,6 +62,7 @@ def apply_staged_unfreeze(model, opt, opt_cfg: dict, iteration: int,
         return None
     if not model.unfreeze_video_encoder(int(iteration)):
         return None
+    reset_compiled(model)   # compiled while frozen => the released blocks would never get a gradient
 
     encoder = model.scene_encoder.encoder
     n_last = getattr(model, 'video_encoder_finetune_last_n_layers', None)

@@ -50,6 +50,7 @@ DEFAULTS = {
 }
 AUTO_CKPT_MIN_GB = 32.0
 CKPT_ATTR = '_tailcyclenet_ckpt'
+COMPILED_ATTR = '_tailcyclenet_compiled'
 _OFF = {'autocast_bf16': [], 'compile': []}
 RECOMPILE_LIMIT = 64
 _DEC_BLOCKS = ('camera_attns', 'temporal_attns', 'cross_attns', 'mlps')
@@ -135,11 +136,14 @@ def patch_encoder_blocks(encoder, compile_blocks: bool, ckpt) -> None:
     the compiled forward, so dynamo never traces the requires-grad branch). The library's own
     every-block flag is turned off: this function owns checkpointing from here.
 
-    Dynamo caches per CODE object and all blocks share `Block.forward`, so frozen vs trainable
-    blocks (a `requires_grad` guard) times the camera-count shapes exceed the default limit of 8
-    and every later variant silently ran eager; the limit is raised to `RECOMPILE_LIMIT`."""
+    Dynamo caches per CODE object and all blocks share `Block.forward`, so the camera-count shapes
+    exceed the default limit of 8 and every later variant silently ran eager; the limit is raised
+    to `RECOMPILE_LIMIT`. Dynamo does NOT guard on a parameter's `requires_grad`: a block compiled
+    while frozen keeps returning outputs with no autograd graph after the staged unfreeze, so its
+    weights never train. `reset_compiled` must run when `requires_grad` flips."""
     encoder.use_activation_checkpointing = False
     if compile_blocks:
+        setattr(encoder, COMPILED_ATTR, True)
         import torch._dynamo.config as dynamo_config
         dynamo_config.recompile_limit = max(dynamo_config.recompile_limit, RECOMPILE_LIMIT)
     if not isinstance(ckpt, _Switch):
@@ -148,6 +152,18 @@ def patch_encoder_blocks(encoder, compile_blocks: bool, ckpt) -> None:
     for blk in encoder.blocks:
         fwd = torch.compile(blk.forward) if compile_blocks else blk.forward
         blk.forward = functools.partial(_block_forward, blk, fwd, ckpt)
+
+
+def reset_compiled(model) -> bool:
+    """Drop every compiled graph if the encoder's blocks were compiled -> whether it did. Call it
+    after `requires_grad` flips (the staged unfreeze): a graph traced while a block was frozen is
+    reused as-is and silently gives that block no gradient, so the next call recompiles."""
+    encoder = getattr(getattr(model, 'scene_encoder', None), 'encoder', None)
+    if not getattr(encoder, COMPILED_ATTR, False):
+        return False
+    import torch._dynamo
+    torch._dynamo.reset()
+    return True
 
 
 def enable_checkpointing(model) -> bool:

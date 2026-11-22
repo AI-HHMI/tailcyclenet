@@ -159,27 +159,30 @@ alone.
 A run folder contains `checkpoints/`, the effective `config.toml`, `keypoint_registry.toml` (the
 keypoint axis the model was trained on), and `provenance.toml` (the git commit).
 
-### Pose training precision
+### Pose training speed defaults
 
-Pose training defaults to **fp32 eager** (the trainer's existing TF32 setting is unchanged).
-`[training.speed]` defaults to `autocast_bf16 = []` and `compile = []`.
-Automatic encoder activation checkpointing is retained to fit smaller GPUs.
-The previous implicit bf16 encoder/decoder and compiled-encoder defaults slowed object-pose
-convergence, even though prediction heads and losses already ran in fp32.
-
-Speed-ups remain explicit, experimental opt-ins, for example:
+Pose training runs with speed-ups on by default. `[training.speed]` defaults to:
 
 ```toml
 [training.speed]
-autocast_bf16 = ["encoder", "decoder"]
-compile = ["encoder"]
+enabled = true
+autocast_bf16 = ["encoder", "decoder"]   # bf16 inside these parts; heads and losses stay fp32
+compile = ["encoder"]                    # torch.compile per V-JEPA block
+encoder_activation_checkpointing = "auto"  # trainable blocks only, when memory needs it
 ```
+
+bf16 is used only on a CUDA GPU with native bf16 and compile only on CUDA with compute
+capability 7.0+; otherwise those parts are skipped (reason recorded) and training runs fp32 / eager.
+TF32 follows the trainer's existing setting.
 
 `compile` used to leave the encoder blocks released by the staged unfreeze untrained (a block
 compiled while frozen kept ignoring gradients). The trainer now resets the compile cache when it
-unfreezes, but validate convergence on your dataset before enabling these options. Existing configs with
-explicit speed options keep them, including when resuming. Remove those overrides or set both
-lists to `[]` to use fp32 eager. Inference precision is controlled separately and is unchanged.
+unfreezes, so those blocks train. With that fix the defaults match fp32 at 60k on cylinder and
+climbing_wall and run about 1.4-1.5x faster end-to-end.
+
+To opt out, set `autocast_bf16 = []` and/or `compile = []` (both to run fp32 eager), or
+`enabled = false`. Existing configs with explicit speed options keep them, including when
+resuming. Inference precision is controlled separately and is unchanged.
 
 ## 3. Train the detector
 

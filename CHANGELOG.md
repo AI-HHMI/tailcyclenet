@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-11-24)
+
+### Behaviour changes (defaults differ from 0.5.0)
+The first bullets below change default outputs: box-FiLM is the default pose model again, `hard_frac` is derived (3D 0, 2D 0.5),
+3D `infer` defaults to `--anchor none` and detector boxes to `--box-prompt detector`, and the single-view lift head is on by default.
 
 ### Changes that move numbers
 - `train` defaults to the plain box-FiLM model again (`[model].set_decoder = false`; report 86/90): from tracktail-static, 20k, 2 seeds the
@@ -25,6 +29,12 @@
 - `--identity-slot-chunk` defaults to auto (0): all decoded slots in one tracktail call, which is the identity-exact one (chunking changes births:
   K = 16 / 8 / 4 differ at 100 fish, K = 8 already at 20). It chunks, with a warning, only when the memory estimate says one call would not fit the GPU.
   The K used and whether the decode was exact are recorded in `[provenance]` and `identity.json`.
+
+### Speed
+- New `[training.speed]`: bf16 autocast (only on native-bf16 GPUs) and `torch.compile` of encoder/decoder blocks (capability 7.0+)
+  are the pose training defaults; the staged unfreeze resets the compile cache so released blocks train.
+  `encoder_activation_checkpointing = "auto"` checkpoints only trainable encoder blocks, on under 32 GB, and an OOM turns it on and retries.
+- The train step reads loss and grad norms once per step, copies cameras non-blocking, and builds the Hungarian cost on the device.
 
 ### Dependencies
 - `tracktail>=0.6.2,<1` (was 0.6.0). 0.6.1 unpinned numpy (pixi.lock keeps 1.26) and requires `opencv-python>=4.10.0.84` (the lock moves

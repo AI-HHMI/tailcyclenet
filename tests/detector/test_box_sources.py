@@ -247,3 +247,22 @@ def test_multi_root_box_source_override_is_resolved_per_session(tmp_path):
     assert set(by_root) == {'alpha', 'zeta'}
     torch.testing.assert_close(by_root['zeta'], torch.tensor([10.0, 18.0, 30.0, 38.0]))
     assert not torch.allclose(by_root['alpha'], by_root['zeta'])
+
+
+def test_instance_box_cut_by_the_frame_edge_is_clipped_not_collapsed(tmp_path):
+    """A warp that pushes part of a stored box off the frame keeps its VISIBLE part.
+
+    Dropping the off-frame corners collapsed the extent to a zero-width sliver at the box's
+    inner side (floored to 8 px): the detector learned an off-animal box next to wall fish.
+    """
+    root = tmp_path / 'ds'
+    _box_only_session(root / 'train' / 'boxes_only')
+    ds = BoxDataset(root, 'train', input_wh=(64, 48), min_crop_dim=8, box_target='tight')
+    warp = np.array([[1.0, 0.0, -18.0], [0.0, 1.0, 0.0]])  # box 0 x 8..28 -> -10..10
+    got = ds.boxes_for(0, warp)
+    _, scale, pad = letterbox(np.zeros((48, 64, 3), np.uint8), ds.input_wh)
+    back = unletterbox_boxes(got[None], scale, pad)[0]
+    torch.testing.assert_close(back[0], torch.tensor([0.0, 7.0, 10.0, 29.0]), atol=0.51, rtol=0)
+    torch.testing.assert_close(back[1], torch.tensor([17.0, 8.0, 37.0, 30.0]), atol=0.51, rtol=0)
+    gone = np.array([[1.0, 0.0, -40.0], [0.0, 1.0, 0.0]])  # box 0 entirely off the frame
+    assert torch.isnan(ds.boxes_for(0, gone)[0]).all()

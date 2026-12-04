@@ -127,3 +127,18 @@ def test_composite_moves_the_box_with_the_animal(flat_canvas):
     out, new = composite(img, boxes[:1], np.random.default_rng(0), (128, 96),
                          empty_prob=1.0, decoys_ok=False)
     assert new.shape == (0, 4) and (out == 90).all()
+
+
+def test_withhold_cutout_drops_only_boxes_the_cutout_hides():
+    """A fish painted over is no longer a positive; a partly covered one still is."""
+    from tailcyclenet.detector.augment import withhold_cutout
+
+    boxes = torch.tensor([[10., 10., 20., 20.], [30., 30., 50., 50.],
+                          [float('nan')] * 4, [0., 0., 8., 8.]])
+    rects = [(5, 5, 25, 25, (0, 0, 0)), (30, 30, 40, 50, (0, 0, 0)), (0, 0, 8, 7, (1, 1, 1))]
+    got = withhold_cutout(boxes, rects, (64, 64))
+    assert torch.isnan(got[0]).all(), 'fully covered'
+    torch.testing.assert_close(got[1], boxes[1])      # half covered stays
+    assert torch.isnan(got[2]).all()
+    assert torch.isnan(got[3]).all(), '87.5% covered > 0.7'
+    torch.testing.assert_close(boxes[1], torch.tensor([30., 30., 50., 50.]))  # input untouched

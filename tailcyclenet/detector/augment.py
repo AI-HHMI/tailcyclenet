@@ -192,7 +192,8 @@ def photometric(img, rng):
 # THE STRONG SUITE -- `--augment-strong`. Layered AFTER `photometric`, gated on
 # `self.strong and self.augment and self.train`, off by default and off means none of these draws
 # happen at all. Every op here is APPEARANCE-ONLY or, for cutout, an ERASURE -- neither moves a
-# box target. Mirrors tracktail's own `aug_per_camera` / `aug_per_image` / `cutout_rects`.
+# box target (cutout withholds the targets it hides, `withhold_cutout`). Mirrors tracktail's own
+# `aug_per_camera` / `aug_per_image` / `cutout_rects`.
 def color_jitter(img, rng):
     """Gamma contrast, then HSV saturation and hue shifts -- tracktail's `aug_per_camera` triplet
     (DefocusBlur is folded into `motion_blur` below rather than duplicated).
@@ -252,8 +253,8 @@ def grayscale(img):
 def cutout_rects(wh, rng, n=(1, 3), frac=0.15):
     """1-3 rects of `frac` x `frac` of `wh` (INPUT pixels), random RGB fill.
 
-    tracktail's `cutout_rects`: an erasure, not a geometric transform, so it never touches a box
-    target -- only the pixels under it.
+    tracktail's `cutout_rects`: an erasure, not a geometric transform, so it never MOVES a box;
+    `withhold_cutout` drops the targets it hides.
     """
     w, h = int(wh[0]), int(wh[1])
     rw, rh = max(1, int(w * frac)), max(1, int(h * frac))
@@ -267,10 +268,34 @@ def cutout_rects(wh, rng, n=(1, 3), frac=0.15):
 
 
 def apply_cutout(img, rects):
-    """Fill each `(x0, y0, x1, y1, fill)` rect. Never touches a box target -- erasure only."""
+    """Fill each `(x0, y0, x1, y1, fill)` rect. Erasure only; `withhold_cutout` drops targets."""
     out = img.copy()
     for x0, y0, x1, y1, fill in rects:
         out[y0:y1, x0:x1] = fill
+    return out
+
+
+CUTOUT_HIDDEN_FRAC = 0.7
+
+
+def withhold_cutout(boxes, rects, wh, frac=CUTOUT_HIDDEN_FRAC):
+    """(S,4) input-px boxes -> a copy with NaN rows for every box whose in-image area the cutout
+    `rects` cover by more than `frac`: an animal painted over is not a positive any more."""
+    out = boxes.clone()
+    w, h = int(wh[0]), int(wh[1])
+    for s in range(out.shape[0]):
+        b = out[s]
+        if not torch.isfinite(b).all():
+            continue
+        x0, y0 = max(int(np.floor(float(b[0]))), 0), max(int(np.floor(float(b[1]))), 0)
+        x1, y1 = min(int(np.ceil(float(b[2]))), w), min(int(np.ceil(float(b[3]))), h)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        m = np.zeros((y1 - y0, x1 - x0), bool)
+        for rx0, ry0, rx1, ry1, _ in rects:
+            m[max(ry0 - y0, 0):max(ry1 - y0, 0), max(rx0 - x0, 0):max(rx1 - x0, 0)] = True
+        if m.mean() > frac:
+            out[s] = float('nan')
     return out
 
 

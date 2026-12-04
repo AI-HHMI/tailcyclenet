@@ -27,6 +27,7 @@ from ..data.pixels import read_frames
 from ..format import (INST_ABSENT, INST_LABELED, INST_NONE, INST_PRESENT, UNLABELED,
                       load_datasets)
 from .augment import (additive_noise, apply_cutout, color_jitter, cutout_rects, grayscale,
+                      withhold_cutout,
                       motion_blur, photometric, random_affine, salt_pepper)
 from .letterbox import letterbox, letterbox_transform, reduce_factor, tile_transform, warp_image
 from .sampling import IndexWeights
@@ -80,6 +81,23 @@ def _extent(points, size):
     lo = torch.minimum(torch.clamp(pts.min(0).values, min=0.0), lim)
     hi = torch.minimum(torch.clamp(pts.max(0).values, min=0.0), lim)
     return torch.cat([lo, hi])
+
+
+def _clip_box(corners, bounds):
+    """(4,2) warped box corners -> (2,2) [lo, hi] of their extent clipped to `bounds`
+    = (lo_x,lo_y,hi_x,hi_y), or all-NaN when no positive area is left.
+
+    A box is a region, not a point set: `_drop_outside` on its corners would discard a corner the
+    frame/tile edge cuts off and collapse the extent to a sliver at the INNER side (the wall fish
+    bug, 2026-12-04). Clipping keeps the visible part of the box.
+    """
+    lo_b = torch.tensor(bounds[:2], dtype=torch.float32)
+    hi_b = torch.tensor(bounds[2:], dtype=torch.float32)
+    lo = torch.maximum(corners.min(0).values, lo_b)
+    hi = torch.minimum(corners.max(0).values, hi_b)
+    if not bool((hi > lo).all()):
+        return torch.full((2, 2), float('nan'))
+    return torch.stack([lo, hi])
 
 
 def _floor_extent(boxes, min_side):
@@ -538,11 +556,19 @@ class BoxDataset(IndexWeights, Dataset):
                 frac = 0.0
             else:
                 src, frac = p2d[s], self.crop_pad_frac
+            frame_box = (0.0, 0.0, float(cam['size'][0]), float(cam['size'][1]))
             if warp is not None:
                 src = apply_affine(src, (warp, None))
-                src = drop_outside(src, (0.0, 0.0, float(cam['size'][0]), float(cam['size'][1])))
-            if tile_box is not None:
-                src = drop_outside(src, tile_box)
+            if use_instances:
+                # clip the box as a region; never drop its corners (see `_clip_box`)
+                src = _clip_box(src, frame_box)
+                if tile_box is not None:
+                    src = _clip_box(src, tuple(float(v) for v in tile_box))
+            else:
+                if warp is not None:
+                    src = drop_outside(src, frame_box)
+                if tile_box is not None:
+                    src = drop_outside(src, tile_box)
             if self.box_target == 'tight':
                 box = _extent(src, cam['size'])
             else:
@@ -702,6 +728,7 @@ class BoxDataset(IndexWeights, Dataset):
             if rng.random() < 0.5:
                 rects = cutout_rects(self.input_wh, rng)
                 img = apply_cutout(img, rects)
+                boxes = withhold_cutout(boxes, rects, self.input_wh)
             if rng.random() < 0.2:
                 boxes, img = self._mosaic_paste(i, boxes, img, rng)
         if rng is not None and self.invert_prob and rng.random() < self.invert_prob:

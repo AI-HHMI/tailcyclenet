@@ -152,3 +152,15 @@ def test_box_prompt_defaults_to_detector_for_box_film_given_a_box_source():
         assert _defaults(mode, {'box_prompt': 'none'}, ['--detector', 'det']).box_prompt == 'none'
         with pytest.raises(SystemExit, match='no --detector or --boxes'):
             _defaults(mode, film)
+
+
+def test_crop_inflate_defaults_1_05_plain_and_1_5_with_box():
+    """A run with no box prompt inflates crops 1.05; a box run keeps the measured 1.5; an
+    explicit --crop-inflate wins either way, and 1.0 is still the exact no-op."""
+    plain = {'box_prompt': 'none'}
+    assert _defaults('2d', plain).crop_inflate == 1.05
+    assert _defaults('3d', plain).crop_inflate == 1.05
+    assert _defaults('3d', {'box_prompt': 'film'}, ['--detector', 'det']).crop_inflate == 1.5
+    assert _defaults('3d', plain, ['--crop-inflate', '1.0']).crop_inflate == 1.0
+    box = {'box_prompt': 'film'}
+    assert _defaults('3d', box, ['--detector', 'det', '--crop-inflate', '1.2']).crop_inflate == 1.2

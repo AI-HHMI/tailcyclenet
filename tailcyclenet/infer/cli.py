@@ -226,7 +226,7 @@ def build_parser() -> argparse.ArgumentParser:
                           'else contact. Refused for a checkpoint without E2.')
     win.add_argument('--crop-inflate', type=float, default=None,
                      help='inflate every crop about its centre. Default 1.5 with the box on, '
-                          'else 1.0.')
+                          'else 1.05.')
     win.add_argument('--crop-inflate-adaptive', action=argparse.BooleanOptionalAction,
                      default=False,
                      help='R3: per (animal, window, camera), inflate the pass-1 crop by the largest '

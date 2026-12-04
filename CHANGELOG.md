@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Behaviour changes
+- `--crop-inflate` defaults to 1.05 for runs with no box prompt (was 1.0). Box-prompt runs keep 1.5. Pass `--crop-inflate 1.0` for the old plain crop.
+
 ## 0.6.0 (2026-11-24)
 
 ### Behaviour changes (defaults differ from 0.5.0)

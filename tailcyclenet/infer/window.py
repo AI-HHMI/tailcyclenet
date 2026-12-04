@@ -38,6 +38,12 @@ from .window_records import logit_probability, window_record_base
 ANCHORS = ('none', 'carry', 'self', 'labels')
 CARRY_SOURCES = ('triangulate', 'pred')
 
+# Default crop inflation about each crop's centre. A run with no box prompt takes
+# CROP_INFLATE_PLAIN; a box run keeps CROP_INFLATE_BOX, the value every box-run report
+# was measured at.
+CROP_INFLATE_PLAIN = 1.05
+CROP_INFLATE_BOX = 1.5
+
 # One animal's crop plan for one window: `use` is the camera indices the crop touched, `boxes`
 # their (int32) crop boxes, `cgroup` the resized cameras the forward reads, `scales` each
 # camera's resize factor, `uncropped` the pre-resize cameras `--refine`'s fallback rebuilds from.

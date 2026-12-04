@@ -523,10 +523,12 @@ def test_instances_boxes_get_the_training_crop_rule_at_inference(rat):
 
     wide = np.tile(np.array([10.0, 10.0, 10.0 + 0.6 * w, 10.0 + 0.2 * h], np.float32),
                    (S, T, C, 1))
-    out = run_group(model, sess, 'g000', registry, name, _infer_cfg(anchor='none'), boxes_for=_boxes_for(wide), n_rows=len(wide))
+    # crop_inflate=1.0 pins the pad rule under test; the 1.05 default would inflate these crops.
+    out = run_group(model, sess, 'g000', registry, name,
+                    _infer_cfg(anchor='none', crop_inflate=1.0), boxes_for=_boxes_for(wide), n_rows=len(wide))
     det_box = out['crop'][0, 0, 0]
     corners = torch.tensor([[10.0, 10.0], [10.0 + 0.6 * w, 10.0 + 0.2 * h]])
-    c0 = _infer_cfg(anchor='none')
+    c0 = _infer_cfg(anchor='none', crop_inflate=1.0)
     want = cropmod.crop_box_for_points(corners, torch.tensor([int(w), int(h)]), c0.min_crop_dim,
                                        0.0, c0.crop_pad_frac)
     np.testing.assert_array_equal(det_box, np.asarray(want, np.float32))
@@ -540,7 +542,7 @@ def test_instances_boxes_get_the_training_crop_rule_at_inference(rat):
     stored = sess.labels('g000').boxes
     a, t = [(i, j) for i in range(stored.shape[0]) for j in range(stored.shape[1])
             if np.isfinite(stored[i, j, 0]).all()][0]
-    cfg = _infer_cfg(anchor='none', box_source='instances')
+    cfg = _infer_cfg(anchor='none', box_source='instances', crop_inflate=1.0)
     got = run_group(model, sess, 'g000', registry, name, cfg)
 
     x0, y0, x1, y1 = stored[a, t, 0]

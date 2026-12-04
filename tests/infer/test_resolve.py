@@ -154,13 +154,17 @@ def test_box_prompt_defaults_to_detector_for_box_film_given_a_box_source():
             _defaults(mode, film)
 
 
-def test_crop_inflate_defaults_1_05_plain_and_1_5_with_box():
-    """A run with no box prompt inflates crops 1.05; a box run keeps the measured 1.5; an
-    explicit --crop-inflate wins either way, and 1.0 is still the exact no-op."""
+def test_crop_inflate_defaults_1_05_for_every_inference_run():
+    """Every inference run takes crop_inflate 1.05, box prompt or not; an explicit
+    --crop-inflate still wins, 1.0 is still the exact no-op, and the InferConfig dataclass
+    default matches the CLI default."""
+    from tailcyclenet.infer.window import CROP_INFLATE_DEFAULT, InferConfig
     plain = {'box_prompt': 'none'}
     assert _defaults('2d', plain).crop_inflate == 1.05
     assert _defaults('3d', plain).crop_inflate == 1.05
-    assert _defaults('3d', {'box_prompt': 'film'}, ['--detector', 'det']).crop_inflate == 1.5
+    assert _defaults('3d', {'box_prompt': 'film'}, ['--detector', 'det']).crop_inflate == 1.05
     assert _defaults('3d', plain, ['--crop-inflate', '1.0']).crop_inflate == 1.0
     box = {'box_prompt': 'film'}
     assert _defaults('3d', box, ['--detector', 'det', '--crop-inflate', '1.2']).crop_inflate == 1.2
+    assert CROP_INFLATE_DEFAULT == 1.05
+    assert InferConfig.__dataclass_fields__['crop_inflate'].default == 1.05

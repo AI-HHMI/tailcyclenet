@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Behaviour changes
-- `--crop-inflate` defaults to 1.05 for runs with no box prompt (was 1.0). Box-prompt runs keep 1.5. Pass `--crop-inflate 1.0` for the old plain crop.
+- `--crop-inflate` defaults to 1.05 for every inference run, box prompt or not (was 1.0 plain, 1.5 with a box prompt). Pass `--crop-inflate 1.0` for the old crop. Training keeps its crop_inflate settings.
 
 ## 0.6.0 (2026-11-24)
 

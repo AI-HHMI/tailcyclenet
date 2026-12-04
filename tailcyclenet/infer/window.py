@@ -38,11 +38,9 @@ from .window_records import logit_probability, window_record_base
 ANCHORS = ('none', 'carry', 'self', 'labels')
 CARRY_SOURCES = ('triangulate', 'pred')
 
-# Default crop inflation about each crop's centre. A run with no box prompt takes
-# CROP_INFLATE_PLAIN; a box run keeps CROP_INFLATE_BOX, the value every box-run report
-# was measured at.
-CROP_INFLATE_PLAIN = 1.05
-CROP_INFLATE_BOX = 1.5
+# Default crop inflation about each crop's centre for every inference run, box or not.
+# Training keeps its own crop_inflate in configs/ and loader/. 1.0 is the old crop.
+CROP_INFLATE_DEFAULT = 1.05
 
 # One animal's crop plan for one window: `use` is the camera indices the crop touched, `boxes`
 # their (int32) crop boxes, `cgroup` the resized cameras the forward reads, `scales` each
@@ -131,7 +129,7 @@ class InferConfig:
     # False.
     box_prompt_first_only: bool = False
     # Inflate every crop about its centre (the wide pass-1 regime); 1.0 is the unchanged behaviour.
-    crop_inflate: float = 1.0
+    crop_inflate: float = CROP_INFLATE_DEFAULT
     # How many windows ahead to decode while the current one forwards. Bit-exact at any value:
     # `_build_plans`/`decode_crops` never read `carried`, which is touched only in window order
     # on the main thread. 0 is the exact old serial path.

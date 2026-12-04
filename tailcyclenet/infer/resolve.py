@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ..loader.config import LoaderConfig
 from ..data.crop import crop_rule
-from .window import CROP_INFLATE_BOX, CROP_INFLATE_PLAIN, InferConfig
+from .window import CROP_INFLATE_DEFAULT, InferConfig
 
 
 def refuse_selector_beside_file(path, selector, flag, selector_flag, default=None):
@@ -174,7 +174,7 @@ def infer_config(args, config, sess, trained_frames, trained_px, device):
 
     `--box-prompt auto/firstonly` resolves to `detector` for a box model with a detector/boxes
     file and never falls back to the GT `labels` oracle; a box model then takes
-    crop_inflate 1.5 (a plain run 1.05) and refine_px 128 unless set. `--refine` defaults OFF
+    refine_px 128 unless set (crop_inflate 1.05 for every run). `--refine` defaults OFF
     everywhere (owner decisions 2026-11-07): 3D (report 76 refine3d: null on 3dpop /
     social-dannce at 1.15-1.25x
     cost, Panoptic -1.05 mm -- pass --refine there) and 2D (the MoE: +2.7 px non-contact on
@@ -294,8 +294,7 @@ def infer_config(args, config, sess, trained_frames, trained_px, device):
     if box_prompt_first_only:
         print("box prompt: FIRSTONLY -- given at each animal's first window, withheld once a "
               'carry is available (owner-set default, 2026-09-05; report 55).')
-    crop_inflate = args.crop_inflate if args.crop_inflate is not None else (
-        CROP_INFLATE_BOX if box_on else CROP_INFLATE_PLAIN)
+    crop_inflate = args.crop_inflate if args.crop_inflate is not None else CROP_INFLATE_DEFAULT
     refine = bool(args.refine)
     if args.refine is None and box_on:
         print('--refine defaults OFF (report 76: null on 3dpop / social-dannce, harmful on the '

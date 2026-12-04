@@ -287,9 +287,15 @@ def build_parser() -> argparse.ArgumentParser:
     ident.add_argument('--min-views', type=int, default=2, choices=(1, 2),
                        help='3D: 2 builds every instance from a camera pair; 1 also emits '
                             'single-view instances.')
-    ident.add_argument('--max-age', type=int, default=8,
+    ident.add_argument('--max-age', type=int, default=None,
                        help='frames without evidence before a lost identity is retired (--track '
-                            'and --link-boxes).')
+                            'and --link-boxes). Default: 8 with the 3D --track, 24 for 2D / '
+                            'tracker-less linking.')
+    ident.add_argument('--refill-radius', type=float, default=3.0,
+                       help='2D two-stage linking: a row lost for more than --max-age frames reopens '
+                            'only on a free box within this many box sides of where it was lost '
+                            '(nearest first; any box after a further 240 frames). <= 0 restores the '
+                            'location-blind refill.')
     ident.add_argument('--duplicate-radius', type=float, default=0.75,
                        help='duplicate proximity in box sides for the 3D --track backstop.')
     ident.add_argument('--duplicate-persist', type=int, default=5,
@@ -342,6 +348,19 @@ def build_parser() -> argparse.ArgumentParser:
                             'F2 + C0 relabel of animal_id; closed = the rows unchanged. Edits the '
                             'written session in place; the gate inputs and decision go to '
                             '[provenance] and identity.json.')
+    ident.add_argument('--identity-pixel', choices=('contrastive', 'g4'), default='contrastive',
+                       help='--identity: the pixel-ID net. contrastive (default): idtracker.ai-v6-style '
+                            'contrastive embedding (no global segments) on box-centred crops of 0.6 body '
+                            'length at 64 px with 360-degree rotation augmentation, k-means into N '
+                            'identities. g4: the earlier global-segment classifier on 44 px box crops '
+                            '(failed to bootstrap at 33 fish).')
+    ident.add_argument('--identity-bar', choices=('video', 'frozen'), default='video',
+                       help="--identity: the gate's random-control bar. video (default): this video's own "
+                            '99th percentile of random columns; frozen: pooled draws from 4-23-animal '
+                            'videos (too high at 33 fish).')
+    ident.add_argument('--identity-n', type=int, default=0, metavar='N',
+                       help='--identity: number of identities for the pixel-ID net. 0 (default) = '
+                            '--max-animals when set, else the modal number of tracked rows per frame.')
     ident.add_argument('--identity-slot-chunk', type=int, default=0, metavar='K',
                        help='--identity: decode at most K slots per tracktail call. 0 (default) = AUTO: '
                             'all decoded slots in one call (the identity-exact one) unless the memory '

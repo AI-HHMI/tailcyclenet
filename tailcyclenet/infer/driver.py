@@ -185,6 +185,9 @@ def run_dataset(args):
     ds_name, sess, src_prov = load_source(args)
     refuse_scorer_rig(args.scorer, sess)
     args._assoc_gate = resolve_assoc_gate(args)
+    from .associate import resolve_max_age
+    args.max_age = resolve_max_age(args.max_age, bool(args.track) and sess.mode == '3d'
+                                   and len(sess.cam_names) > 1)
     args._body_size, args._body_size_source = None, ''
     device = args.device if torch.cuda.is_available() else 'cpu'
     model, config, registry, ckpt = load_pose(args, device)

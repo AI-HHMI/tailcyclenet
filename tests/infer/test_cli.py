@@ -66,7 +66,11 @@ def test_parser_defaults_select_the_measured_path():
     assert parser.get_default('camera_batch') is True
     assert parser.get_default('allow_pose_scorer_mismatch') is False
     assert parser.get_default('track') is True and parser.get_default('link_boxes') is True
-    assert parser.get_default('max_age') == 8 and parser.get_default('max_move') == 1.25
+    assert parser.get_default('max_age') is None and parser.get_default('max_move') == 1.25
+    from tailcyclenet.infer.associate import resolve_max_age
+    assert resolve_max_age(None, True) == 8 and resolve_max_age(None, False) == 24 and resolve_max_age(5, False) == 5
+    assert parser.get_default('refill_radius') == 3.0
+    assert parser.get_default('identity_pixel') == 'contrastive' and parser.get_default('identity_bar') == 'video'
     options = {option for action in parser._actions for option in action.option_strings}
     assert {'--camera-batch', '--no-camera-batch', '--allow-pose-scorer-mismatch'} <= options
 

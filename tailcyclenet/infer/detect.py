@@ -324,7 +324,8 @@ def detector_boxes(det, det_wh, sess, gid, args, device, det_red, det_tile, n_de
                                    assoc_random_drop=args.assoc_random_drop,
                                    assoc_res_max_body=_gate_body(args),
                                    body_size=getattr(args, '_body_size', None),
-                                   frame_base=cursor, link_two_stage_2d=two_stage)
+                                   frame_base=cursor, link_two_stage_2d=two_stage,
+                                   refill_radius=getattr(args, 'refill_radius', 3.0))
             for j, t in enumerate(range(cursor, end)):
                 buf[t] = (b[:, j], s[:, j])
             if stats is not None:

@@ -149,11 +149,16 @@ def _jsonable(x):
     return x
 
 
-def identity_group(out, gid, tt, *, stop=None, device='cuda', log=print):
+def identity_group(out, gid, tt, *, stop=None, device='cuda', log=print, pixel='contrastive', n_id=0,
+                   bar_mode='video'):
     """One group: crops -> pixel-ID -> gate -> labels. Returns (record, labels or None, row animal_ids).
 
     The rows are the crops' rows: within [0, stop) a row with no entry is dropped (as the frozen stack
-    cut its sessions), so `pred`, the pixel-ID net and the labels share one row axis."""
+    cut its sessions), so `pred`, the pixel-ID net and the labels share one row axis.
+
+    pixel: 'contrastive' (``contrastive.train_contrastive`` on box-centred 0.6 BL / 64 px crops) or 'g4'
+    (``pixid.train_pixid`` on 1x-box-side / 44 px crops). n_id: identities (0 = modal ok rows), capped at the
+    row count. bar_mode: the gate bar ('video' | 'frozen', ``gate.gate_v8``)."""
     from ..format.prediction import load_predictions
     from . import crops as C
     from .gate import run_identity
@@ -167,14 +172,24 @@ def identity_group(out, gid, tt, *, stop=None, device='cuda', log=print):
     pred = d['pred'].astype(float)
     if stop:
         pred = pred[:, :int(stop)]
-    recipe = 'box'
     t0 = time.time()
-    c = C.box_crops(out, group=gid, stop=stop)
+    if pixel == 'contrastive':
+        from .contrastive import FIELD_BL, OUT_PX
+        recipe = f'box {FIELD_BL} BL / {OUT_PX} px'
+        c = C.box_crops(out, group=gid, stop=stop, field_bl=FIELD_BL, out_px=OUT_PX)
+    else:
+        recipe = 'box'
+        c = C.box_crops(out, group=gid, stop=stop)
     t1 = time.time()
     ids = [str(x) for x in c['ids']]
     pos = {str(a): i for i, a in enumerate(d['animal_ids'])}
     pred = pred[[pos[i] for i in ids]]
-    pix = train_pixid(c, device=device, log=lambda *a, **k: None)
+    N = min(int(n_id or 0), len(ids))
+    if pixel == 'contrastive':
+        from .contrastive import train_contrastive
+        pix = train_contrastive(c, device=device, N=N, log=lambda *a, **k: None)
+    else:
+        pix = train_pixid(c, device=device, N=N, log=lambda *a, **k: None)
     t2 = time.time()
     if pix.get('fail'):
         pix = None
@@ -186,9 +201,10 @@ def identity_group(out, gid, tt, *, stop=None, device='cuda', log=print):
     if not (bl > 0):
         bl, bl_source = float(C.box_body_length(out, gid, stop=stop)), 'median detector box side'
     recs = [r for r in tt['rec']['S'] if r['gid'] == gid]
-    res = run_identity(pred, pix, recs, tt['events'].get(gid, []), bl)
+    res = run_identity(pred, pix, recs, tt['events'].get(gid, []), bl, bar_mode=bar_mode)
     t3 = time.time()
-    rec = dict(on=bool(res['on']), arm=res['arm'], crops=recipe, bl=float(bl), bl_source=bl_source,
+    rec = dict(on=bool(res['on']), arm=res['arm'], crops=recipe, pixel=pixel, bar_mode=bar_mode,
+               N=None if pix is None else int(pix['N']), bl=float(bl), bl_source=bl_source,
                inputs=_jsonable(res['inputs']), pixid_failed=pix is None, T=int(pred.shape[1]),
                sec=dict(crops=t1 - t0, pixid=t2 - t1, gate=t3 - t2))
     log(f"identity {gid}: gate {'ON (' + str(res['arm']) + ')' if res['on'] else 'OFF'}; "
@@ -206,14 +222,19 @@ def identity_session(out, args, device):
     import pandas as pd
     gids = [str(g) for g in pd.read_parquet(out / 'groups.pq').group_id.astype(str)]
     stop = int(getattr(args, 'end_frame', 0) or getattr(args, 'max_frames', 0) or 0) or None
+    pixel = getattr(args, 'identity_pixel', 'contrastive')
+    bar_mode = getattr(args, 'identity_bar', 'video')
+    n_id = int(getattr(args, 'identity_n', 0) or getattr(args, 'max_animals', 0) or 0)
     report = dict(rule='v8: C0 AND [v7 bar OR (p_mcn <= 0.01 AND p_null <= 0.05)]; ON -> F2 + C0 relabel',
+                  pixel=pixel, bar_mode=bar_mode, n_id=n_id,
                   tt=TT_FILE, slot_chunk=slot_chunk_report(tt.get('stats', {})), groups={})
     for gid in gids:
         if not any(r['gid'] == gid for r in tt['rec']['S']) and gid not in tt['events']:
             continue
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', RuntimeWarning)
-            rec, lab, ids = identity_group(out, gid, tt, stop=stop, device=device)
+            rec, lab, ids = identity_group(out, gid, tt, stop=stop, device=device, pixel=pixel, n_id=n_id,
+                                           bar_mode=bar_mode)
         if lab is not None:
             np.savez_compressed(out / LABELS_FILE.format(gid=gid), labels=lab, ids=np.array(ids))
             rec['relabel'] = relabel_tables(out, gid, ids, lab)

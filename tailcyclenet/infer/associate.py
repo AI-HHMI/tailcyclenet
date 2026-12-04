@@ -491,13 +491,36 @@ def provisional_body_size(raw_box, raw_sc, cgroup_at, frames, gate=PROVISIONAL_P
     return (float(np.median(vals)) if vals else float('nan')), len(vals)
 
 
+LINK_HI_FRAC = 0.57
+"""Two-stage 2D linking: a top-S box opens or continues a row on its own only when its score is at least
+this fraction of the clip's reference score (the median S-th-ranked score over the first `LINK_CALIB_FRAMES`)."""
+LINK_LO_SCORE = 0.05
+"""Two-stage 2D linking: the floor for second-stage boxes, which may only EXTEND a live row."""
+LINK_TOP = 20
+"""Two-stage 2D linking: ranks considered per frame (max(LINK_TOP, S)); `detect_raw` must return at least this many."""
+LINK_CALIB_FRAMES = 500
+"""Two-stage 2D linking: frames whose S-th-ranked score form the reference (causal: a running median until full)."""
+LINK_REFILL_RADIUS = 3.0
+"""Two-stage 2D linking: a lapsed row (no box for more than `max_age` frames) reopens only on a free box within this
+many box sides of its last box (nearest first, Hungarian). <= 0 restores the location-blind refill (the top-ranked
+free boxes in row order). Measured on 33-fish clips (three labelled 32-frame windows): with max_age 24 the location-
+blind refill made 15 slot changes on the crowded window vs 6 with the gate, at recall .927 vs .920."""
+LINK_REFILL_PATIENCE = 240
+"""Two-stage 2D linking: frames past `max_age` after which a lapsed row may reopen on ANY free box (the animal
+really moved), so a row is never starved forever."""
+MAX_AGE_LINK = 24
+"""Default patience of tracker-less linking (`link_two_stage`, `link_rows`) when `max_age` is None."""
+MAX_AGE_TRACK = 8
+"""Default patience of the 3D `CrossViewTracker` when `max_age` is None (the measured 3dzef default)."""
+
+
 def associate_group(raw, session, gid, max_instances, link=False, min_views=2,
-                    track=True, max_move=1.25, max_age=8, stats=None,
+                    track=True, max_move=1.25, max_age=None, stats=None,
                     state=None, duplicate_radius=0.75, duplicate_persist=5, frame_base=0,
                     assoc_score_order=False,
                     track_age_decay=None, track_affinity_2d=0.0, track_camera_claims=False,
                     assoc_fast=True, assoc_random_drop=0.0, assoc_res_max_body=ASSOC_RES_MAX_BODY,
-                    body_size=None, link_two_stage_2d=True):
+                    body_size=None, link_two_stage_2d=True, refill_radius=LINK_REFILL_RADIUS):
     """The ASSOCIATION half: per-camera detections -> ONE ROW PER ANIMAL. Microseconds per frame.
 
     Inputs:
@@ -507,8 +530,11 @@ def associate_group(raw, session, gid, max_instances, link=False, min_views=2,
         link -- tracker-less linking: 2D `link_two_stage` (link_two_stage_2d=False: `link_rows`).
         min_views / max_move -- passed through to the tracker / `associate`; max_move defaults
             to the measured 1.25 box-side gate.
-        max_age -- the tracker's and `link_rows`' SHARED patience window: frames without
-            evidence before a slot or row is retired. The measured default is 8.
+        max_age -- the tracker's and the linkers' SHARED patience window: frames without
+            evidence before a slot or row is retired. None: 8 with the 3D tracker (measured
+            3dzef), 24 for tracker-less linking (33-fish 2D clips: 8 -> 24 cut slot changes on
+            the crowded labelled window 22 -> 15 with the 35 -> 33 row cap).
+        refill_radius -- `link_two_stage`'s lapsed-row refill gate in box sides (<= 0: location blind).
         stats -- accumulates association counters when given.
         state -- makes calls equal to one concatenated call; `None` builds fresh state.
         duplicate_radius / duplicate_persist -- the 3D --track backstop's duplicate-retirement
@@ -556,6 +582,7 @@ def associate_group(raw, session, gid, max_instances, link=False, min_views=2,
             if not est == est:
                 return out, sc
             body_size = state['body_provisional'] = est
+    max_age = resolve_max_age(max_age, track and C > 1)
     if 'tracker' not in state:
         tracker = None
         if track and C > 1:
@@ -630,7 +657,8 @@ def associate_group(raw, session, gid, max_instances, link=False, min_views=2,
     if link and tracker is None and C == 1 and link_two_stage_2d:
         rows, rsc = link_two_stage(r_box[:, :, 0], r_sc[:, :, 0], S,
                                    max_move=max_move, max_age=max_age,
-                                   state=state.setdefault('link2', {}))
+                                   state=state.setdefault('link2', {}),
+                                   refill_radius=refill_radius)
         out, sc = rows[:, :, None].astype(np.float32), rsc[:, :, None].astype(np.float32)
     elif link and tracker is None:
         out, sc = link_rows(out, sc, max_move=max_move, max_age=max_age,
@@ -645,20 +673,17 @@ def associate_group(raw, session, gid, max_instances, link=False, min_views=2,
     return out, sc
 
 
-LINK_HI_FRAC = 0.57
-"""Two-stage 2D linking: a top-S box opens or continues a row on its own only when its score is at least
-this fraction of the clip's reference score (the median S-th-ranked score over the first `LINK_CALIB_FRAMES`)."""
-LINK_LO_SCORE = 0.05
-"""Two-stage 2D linking: the floor for second-stage boxes, which may only EXTEND a live row."""
-LINK_TOP = 20
-"""Two-stage 2D linking: ranks considered per frame (max(LINK_TOP, S)); `detect_raw` must return at least this many."""
-LINK_CALIB_FRAMES = 500
-"""Two-stage 2D linking: frames whose S-th-ranked score form the reference (causal: a running median until full)."""
+def resolve_max_age(max_age, tracker):
+    """`max_age`, or its default for the linker in use: `MAX_AGE_TRACK` with the 3D tracker, else `MAX_AGE_LINK`."""
+    if max_age is not None:
+        return int(max_age)
+    return MAX_AGE_TRACK if tracker else MAX_AGE_LINK
 
 
-def link_two_stage(boxes, scores, n_rows, max_move=1.25, max_age=8, state=None,
+def link_two_stage(boxes, scores, n_rows, max_move=1.25, max_age=MAX_AGE_LINK, state=None,
                    hi_frac=LINK_HI_FRAC, lo_score=LINK_LO_SCORE, top=LINK_TOP,
-                   calib_frames=LINK_CALIB_FRAMES):
+                   calib_frames=LINK_CALIB_FRAMES, refill_radius=LINK_REFILL_RADIUS,
+                   refill_patience=LINK_REFILL_PATIENCE):
     """2D (one camera) score-aware two-stage linking: ranked detections -> `n_rows` rows, one animal each.
 
     Inputs:
@@ -676,6 +701,10 @@ def link_two_stage(boxes, scores, n_rows, max_move=1.25, max_age=8, state=None,
         box of rank < max(top, S) with score >= `lo_score`; such a box only EXTENDS a live row and
         never opens one. Unclaimed stage-1 boxes open empty rows. The cost is `link_rows`' centre
         distance in box sides, gated at `max_move`.
+        A row lapsed past `max_age` reopens on the free stage-1 box NEAREST its last box, within
+        `refill_radius` box sides (`refill_patience` frames past `max_age` any free box qualifies);
+        `refill_radius` <= 0 restores the location-blind refill (top-ranked free boxes in row order),
+        which on 33-fish clips seated a lapsed row on an unrelated (often wall) box in 76-91% of switches.
         Why (report 76 relink): low-score top-S boxes are contact duplicates and half-boxes and drive
         ~40% of row swaps on crowded look-alike mice; promoting a rate-matched random set instead is null.
     """
@@ -692,7 +721,9 @@ def link_two_stage(boxes, scores, n_rows, max_move=1.25, max_age=8, state=None,
         state = {}
     if 'last' not in state:
         state.update(last=np.full((S, 4), np.nan), age=np.zeros(S, int), calib=[], started=False)
-    last, age, calib = state['last'], state['age'], state['calib']
+    if 'ghost' not in state:
+        state['ghost'] = np.full((S, 4), np.nan)
+    last, age, calib, ghost = state['last'], state['age'], state['calib'], state['ghost']
     rows = np.full((S, T, 4), np.nan, np.float32)
     rsc = np.full((S, T), np.nan, np.float32)
     rank = np.arange(K)
@@ -732,12 +763,27 @@ def link_two_stage(boxes, scores, n_rows, max_move=1.25, max_age=8, state=None,
             used = set(taken.values())
             free = [int(d) for d in hi_ix if d not in used]
             open_rows = [r for r in range(S) if r not in taken and not alive[r]]
-            for r, d in zip(open_rows, free):
-                taken[r] = d
+            if refill_radius is None or refill_radius <= 0:
+                for r, d in zip(open_rows, free):
+                    taken[r] = d
+            elif open_rows and free:
+                g = ghost[open_rows]
+                gfin = np.isfinite(g).all(-1)
+                g0 = np.where(gfin[:, None], g, 0.0)
+                dd = np.linalg.norm(box_centres(g0)[:, None] - box_centres(e[free])[None], axis=-1)
+                side = 0.5 * (box_sides(g0)[:, None] + box_sides(e[free])[None])
+                okd = (dd <= refill_radius * np.maximum(side, 1e-6)) | ~gfin[:, None]
+                okd |= (age[open_rows] > max_age + refill_patience)[:, None]
+                dd[~gfin] = 1e9                    # never-seen rows take what the seen rows leave
+                rr, cc = linear_sum_assignment(np.where(okd, dd, 1e12))
+                for i, j in zip(rr, cc):
+                    if okd[i, j]:
+                        taken[open_rows[i]] = free[j]
         for r, d in taken.items():
             rows[r, t] = boxes[d, t]
             rsc[r, t] = scores[d, t]
             last[r] = e[d]
+            ghost[r] = e[d]
         seen = np.zeros(S, bool)
         seen[list(taken)] = True
         age[:] = np.where(seen, 0, age + 1)

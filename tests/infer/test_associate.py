@@ -481,8 +481,37 @@ def test_associate_group_2d_legacy_flag_reproduces_link_rows():
     scores = np.sort(rng.uniform(0.0, 1.0, (D, T, 1)), 0)[::-1].astype(np.float32).copy()
     out, sc = associate_group((boxes, scores), _S(), 'g', S, link=True, track=False,
                               link_two_stage_2d=False, state={})
-    ref = link_rows(boxes[:S].copy(), scores[:S].copy(), max_move=1.25, max_age=8, state={})
+    ref = link_rows(boxes[:S].copy(), scores[:S].copy(), max_move=1.25, max_age=24, state={})  # tracker-less default
     assert np.array_equal(np.nan_to_num(out, nan=-1), np.nan_to_num(ref[0], nan=-1))
     out2, _ = associate_group((boxes, scores, boxes), _S(), 'g', S, link=True, track=False,
                               state={})
     assert out2.shape == out.shape
+
+
+def test_link_two_stage_refill_waits_for_a_nearby_box():
+    """A row lapsed past max_age reopens on a free box near its last box, not on the top-ranked far box
+    (a wall reflection); refill_radius <= 0 is the old location-blind refill."""
+    from tailcyclenet.infer.associate import link_two_stage
+
+    T, D = 20, 3
+    boxes = np.full((D, T, 4), np.nan, np.float32)
+    scores = np.full((D, T), np.nan, np.float32)
+
+    def put(d, t, x, s):
+        boxes[d, t] = [x - 10, 0, x + 10, 20]
+        scores[d, t] = s
+
+    for t in range(T):
+        put(0, t, 500.0, 0.95)          # fish A, always seen
+        if t < 2:
+            put(1, t, 0.0, 0.9)         # fish B, then hidden for 13 frames
+        elif t >= 15:
+            put(1, t, 5.0, 0.9)         # fish B back near where it was lost (a top-S rank: only those reopen rows)
+        if 4 <= t < 15:
+            put(1, t, 1000.0, 0.94)     # a far, high-scoring spurious box while B is hidden
+    rows_g, _ = link_two_stage(boxes, scores, 2, max_age=3, refill_radius=3.0)[:2]
+    rows_b, _ = link_two_stage(boxes, scores, 2, max_age=3, refill_radius=0.0)[:2]
+    xb = lambda rows, t: sorted(float(np.nanmean(rows[r, t, [0, 2]])) for r in range(2)
+                                if np.isfinite(rows[r, t]).all())
+    assert 1000.0 in xb(rows_b, 12)     # blind refill grabs the far box
+    assert 1000.0 not in xb(rows_g, 12) and xb(rows_g, 16) == [5.0, 500.0]

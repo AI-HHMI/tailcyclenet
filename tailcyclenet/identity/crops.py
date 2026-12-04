@@ -138,10 +138,11 @@ def box_body_length(pred_dir, gid, stop=None):
     return float(np.nanmedian(np.maximum(box[..., 2] - box[..., 0], box[..., 3] - box[..., 1])))
 
 
-def box_crops(pred_dir, source=None, group=None, field=-1.0, out_px=44, stop=None):
+def box_crops(pred_dir, source=None, group=None, field=-1.0, out_px=44, stop=None, field_bl=None):
     """Unrotated crops centred on each row's detector box (every root).
 
-    `field` = crop side in source px; negative = that multiple of the median box side. `ctr` is the
+    `field` = crop side in source px; negative = that multiple of the median box side. `field_bl`, when
+    given, overrides it: that multiple of the label-free body length (`box_body_length`). `ctr` is the
     row's keypoint mean, `ok` = finite box with side > 1 px and a finite centroid."""
     d, meta, src = _session(pred_dir, source, group, stop)
     gid = d['group_id']
@@ -156,7 +157,9 @@ def box_crops(pred_dir, source=None, group=None, field=-1.0, out_px=44, stop=Non
     okb = np.isfinite(B).all(-1) & (side > 1)
     bc = np.stack([(B[..., 0] + B[..., 2]) / 2, (B[..., 1] + B[..., 3]) / 2], -1)
     med = float(np.nanmedian(side[okb]))
-    if field < 0:
+    if field_bl is not None:
+        field = float(field_bl) * float(bl)
+    elif field < 0:
         field = -field * med
     opx = out_px
     crops = np.zeros((S, T, opx, opx), np.uint8)

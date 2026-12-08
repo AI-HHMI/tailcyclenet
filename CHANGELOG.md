@@ -1,9 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 (2026-12-08)
 
-### Behaviour changes
+### Behaviour changes (defaults differ from 0.6.0)
 - `--crop-inflate` defaults to 1.05 for every inference run, box prompt or not (was 1.0 plain, 1.5 with a box prompt). Pass `--crop-inflate 1.0` for the old crop. Training keeps its crop_inflate settings.
+- 2D link patience: `infer --max-age` defaults to 24 for tracker-less linking (2D, or 3D without `--track`), was 8. The 3D `--track` keeps 8, and an explicit `--max-age` is used as given. On 33-fish 2D clips it cut slot changes on the crowded labelled window from 22 to 15.
+- `--identity` defaults to `--identity-pixel contrastive` (was the global-segment `g4` net) and `--identity-bar video` (was the pooled `frozen` bar, which sits near 0.89 at 33 fish, above what random columns reach). Pass `--identity-pixel g4 --identity-bar frozen` for the previous gate.
+- Detector training: an instance-labelled box that a frame or tile edge cuts off is clipped to its visible part. It used to lose its off-frame corners, which collapsed the box to a sliver at its inner side and taught off-animal boxes next to wall animals. Under `--augment-strong`, cutout now withholds a target it hides by more than 70%, as its docstring said; it used to stay a positive. Detector runs trained on 0.6.1 see different targets, so their numbers move.
+
+### New switches
+- `--refill-radius` (default 3.0): 2D two-stage linking reopens a lapsed row only on a free box within 3 box sides of where the row was lost (nearest first; any free box after 240 frames past `--max-age`). `<= 0` restores the location-blind refill, which on 33-fish clips seated a lapsed row on an unrelated, often wall, box in 76-91% of switches. Recorded in `[provenance]`.
+- `--identity-pixel contrastive | g4`, `--identity-bar video | frozen` and `--identity-n N` (0 = `--max-animals` if set, else the modal number of tracked rows per frame) choose the pixel-ID net, gate bar and identity count of `--identity`. The choices are recorded in `identity.json`.
+- Contrastive pixel-ID net (`tailcyclenet/identity/contrastive.py`): an idtracker.ai-v6-style contrastive embedding on box-centred crops of 0.6 body length at 64 px, with 360-degree rotation augmentation, k-means into N identities.
+
+### Fixes
+- `--identity` gate: the pixel column may have fewer classes than the rows (rows that are sometimes empty or spare). It used to be skipped unless its class count equalled the row count.
 
 ## 0.6.0 (2026-11-24)
 

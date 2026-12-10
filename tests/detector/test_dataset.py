@@ -236,6 +236,29 @@ def test_grayscale_prob_one_makes_every_train_view_monochrome(tiny_root):
         assert torch.equal(x[0], x[1]) and torch.equal(x[1], x[2])
 
 
+def test_warp_border_stays_exactly_grey_through_gain_and_strong_ops(tiny_root, monkeypatch):
+    """The grey border is found by its exact value (normalize_input, invert), so the gain and
+    the strong suite must not leave it anything else: deployment's letterbox border is 114."""
+    import tailcyclenet.detector.dataset as dsm
+    real = dsm.warp_image
+
+    def warp_with_border(img, M, out_wh, antialias=False):
+        out = real(img, M, out_wh, antialias)
+        out[:8] = 114
+        out[:, :8] = 114
+        return out
+
+    monkeypatch.setattr(dsm, 'warp_image', warp_with_border)
+    monkeypatch.setattr(dsm, 'apply_cutout', lambda img, rects: img)
+    monkeypatch.setattr(BoxDataset, '_mosaic_paste', lambda self, i, boxes, img, rng: (boxes, img))
+    ds = BoxDataset(tiny_root / 'ratlike', 'train', input_wh=(64, 64), max_frames_per_group=2,
+                    augment=True, strong=True, input_norm='none', invert_prob=0.0,
+                    background_prob=0.0)
+    for i in range(min(6, len(ds))):
+        px = np.rint(ds[i]['x'].permute(1, 2, 0).numpy() * 255.0)
+        assert (px[:8] == 114).all() and (px[:, :8] == 114).all()
+
+
 def test_dataset_item_matches_deployment_normalisation(tiny_root):
     """`detect_raw` letterboxes then normalises; the eval item must be that exact image."""
     ds = BoxDataset(tiny_root / 'ratlike', 'train', input_wh=(128, 128), min_crop_dim=8,

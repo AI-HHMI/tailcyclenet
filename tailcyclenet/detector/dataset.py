@@ -26,8 +26,8 @@ from ..data.camera import apply_affine
 from ..data.pixels import read_frames
 from ..format import (INST_ABSENT, INST_LABELED, INST_NONE, INST_PRESENT, UNLABELED,
                       load_datasets)
-from .augment import (additive_noise, apply_cutout, color_jitter, cutout_rects, grayscale,
-                      withhold_cutout,
+from .augment import (PAD, _content_mask, additive_noise, apply_cutout, color_jitter,
+                      cutout_rects, grayscale, withhold_cutout,
                       motion_blur, photometric, random_affine, salt_pepper)
 from .letterbox import letterbox, letterbox_transform, reduce_factor, tile_transform, warp_image
 from .sampling import IndexWeights
@@ -714,6 +714,11 @@ class BoxDataset(IndexWeights, Dataset):
             W = np.vstack([warp, [0, 0, 1]]) if warp is not None else np.eye(3, dtype=np.float32)
             img = warp_image(img, (L @ W @ D)[:2], self.input_wh, self.antialias)
             if warp is not None:
+                # The warp's grey border is exactly PAD here and nowhere after the gain below.
+                # `normalize_input` and `invert` find the border by that exact value, as the
+                # deployed letterbox gives it, so a gained or noised border would be counted as
+                # content (a ~65% grey spike in the equalise histogram). Restore it at the end.
+                border = ~_content_mask(img)
                 img = photometric(img, rng)
                 if self.strong:
                     if rng.random() < 0.5:
@@ -724,6 +729,7 @@ class BoxDataset(IndexWeights, Dataset):
                         img = salt_pepper(img, rng)
                     if rng.random() < 0.2:
                         img = motion_blur(img, rng)
+                img[border] = PAD
         if self.strong and rng is not None:
             if rng.random() < 0.5:
                 rects = cutout_rects(self.input_wh, rng)

@@ -191,9 +191,10 @@ class Started:
 
 
 def _describe_encoder(model, model_cfg: dict) -> None:
-    """Apply the norms extension to a build-time-trainable encoder and say what trains when."""
+    """Apply the norms extension to a build-time-trainable encoder and say what trains when.
+    A last-n of 0 means omitted (TOML has no null): the whole encoder."""
     enc_grad = model_cfg.get('video_encoder_requires_grad', False)
-    n_last = model_cfg.get('video_encoder_finetune_last_n_layers')
+    n_last = model_cfg.get('video_encoder_finetune_last_n_layers') or None
     blocks = n_last if n_last is not None else 'all'
 
     def n_frozen():

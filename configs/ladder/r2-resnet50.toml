@@ -1,0 +1,15 @@
+# Pose-encoder ladder, rung 2: ResNet-50 ImageNet (torchvision, stride-16, per-frame).
+# Layers over configs/base.toml. Every rung trains the WHOLE encoder from step 0 (the base recipe's
+# staged unfreeze at iteration 10000 never fires in a short run, which would compare frozen
+# encoders), at the base encoder lr scale, so the only difference between rungs is the encoder
+# architecture / initialisation.
+
+[model]
+video_encoder_requires_grad = true
+video_encoder_finetune_last_n_layers = 0   # 0 = omit: the whole encoder (stem + every block) trains
+video_encoder_arch = "resnet50"
+video_encoder_pretrained = true
+video_encoder_hierarchical = false   # one feature map, no 4-level taps
+
+[training]
+checkpoint_path = ""   # fresh decoder: nothing warm-started, the rung is only the encoder init

@@ -1,0 +1,12 @@
+# Pose-encoder ladder, rung 6: tracktail-static, the full pretrained tracker, warm-started.
+# Layers over configs/base.toml. Every rung trains the WHOLE encoder from step 0 (the base recipe's
+# staged unfreeze at iteration 10000 never fires in a short run, which would compare frozen
+# encoders), at the base encoder lr scale, so the only difference between rungs is the encoder
+# architecture / initialisation and the checkpoint.
+
+[model]
+video_encoder_requires_grad = true
+video_encoder_finetune_last_n_layers = 0   # 0 = omit: the whole encoder (stem + every block) trains
+
+[training]
+checkpoint_path = "ai-hhmi/tracktail-static"

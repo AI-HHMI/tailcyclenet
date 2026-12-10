@@ -1,0 +1,14 @@
+# Pose-encoder ladder, rung 1a: DINOv3 ViT-L/16 LVD-1689M, image variant (frames folded into the batch, no temporal mixing).
+# Layers over configs/base.toml. Every rung trains the WHOLE encoder from step 0 (the base recipe's
+# staged unfreeze at iteration 10000 never fires in a short run, which would compare frozen
+# encoders), at the base encoder lr scale, so the only difference between rungs is the encoder
+# architecture / initialisation.
+
+[model]
+video_encoder_requires_grad = true
+video_encoder_finetune_last_n_layers = 0   # 0 = omit: the whole encoder (stem + every block) trains
+video_encoder_arch = "dinov3-image"
+video_encoder_pretrained = true
+
+[training]
+checkpoint_path = ""   # fresh decoder: nothing warm-started, the rung is only the encoder init

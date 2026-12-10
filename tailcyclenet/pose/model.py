@@ -15,6 +15,7 @@ import torch
 from tracktail.model.tracker_encoder import TrackerEncoder
 
 from .anchor import query_anchored, reanchor_per_frame, scene_center, uncalibrated_singleview_anchor
+from .encoders import scene_encoder_for
 from .lift_head import LiftHead, lift_cameras, static_cameras
 from .query_encoder import BOX_ENCODERS, BOX_MODES, WideQueryEncoder
 from .scene import SceneEncodingMixin
@@ -28,7 +29,7 @@ class PoseTrackerEncoder(SceneEncodingMixin, TrackerEncoder):
     def __init__(self, *args, n_keypoints, query='prior', query_encoder='wide',
                  gridresid_offset='query', query_terms=None, box_prompt='none', set_decoder=False,
                  set_queries=None, lift_head=False, lift_head_layers=8, lift_head_width=256,
-                 **kwargs):
+                 video_encoder_arch='vjepa2', video_encoder_weights='', **kwargs):
         """Build the pose tracker: the stock `TrackerEncoder` with a pose-shaped query encoder.
 
         Inputs: n_keypoints -- size of the keypoint registry.
@@ -46,6 +47,8 @@ class PoseTrackerEncoder(SceneEncodingMixin, TrackerEncoder):
                     the run's config / the checkpoint's own `set_decoder.inst` rows.
                 lift_head -- the single-view lift head (`lift_head.py`, report 83 §9; see
                     `_lift`); False (the code default: an old run folder builds none) adds no module.
+                video_encoder_arch / _weights -- scene backbone (`encoders.ARCHS`) and weights path;
+                    `video_encoder_pretrained` false = RANDOM init. Last-n-layers 0 = whole encoder.
 
         The stock query encoder is replaced with the wide one, built from the same kwargs the
         parent used so it is a drop-in either way. `_shared_scene` starts None (encode per
@@ -65,7 +68,12 @@ class PoseTrackerEncoder(SceneEncodingMixin, TrackerEncoder):
             f'gridresid_offset must be one of {GRIDRESID_OFFSETS}, got {gridresid_offset!r}'
         assert box_prompt == 'none' or box_prompt in BOX_MODES, \
             f'box_prompt must be "none" or one of {BOX_MODES}, got {box_prompt!r}'
-        super().__init__(*args, **kwargs)
+        if not kwargs.get('video_encoder_finetune_last_n_layers', None):
+            kwargs['video_encoder_finetune_last_n_layers'] = None
+        with scene_encoder_for(video_encoder_arch, kwargs.get('video_encoder_version', 'large'),
+                               video_encoder_weights):
+            super().__init__(*args, **kwargs)
+        self.video_encoder_arch = video_encoder_arch
         self.n_keypoints = n_keypoints
         self.query = query
         self.gridresid_offset = gridresid_offset

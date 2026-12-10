@@ -323,6 +323,7 @@ def _train_data(data_cfg, train_cfg, all_roots, wh, multi, probe_sess, tiling):
                        invert_prob=data_cfg['invert_prob'],
                        scale_range=tuple(data_cfg['scale_range']),
                        background_prob=data_cfg['background_prob'],
+                       translate=data_cfg['translate'],
                        **tiling)
     wh = train.input_wh
     if data_cfg['tile_wh']:

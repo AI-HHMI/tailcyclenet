@@ -80,6 +80,9 @@ invert_prob = 0.15
 # [lo, hi] zoom range of the train similarity (animal size differs ~2x across rigs); the pre-report-73 range was [0.8, 1.25]. OWNER DEFAULT 2026-10-03.
 scale_range = [0.55, 1.4]
 
+# random shift of the train similarity, uniform in +-translate of the frame size per axis; larger values push animals toward and past the frame edges (boxes are clipped there). 0.08 is the pre-knob value, byte-identical.
+translate = 0.08
+
 # probability a train view's animals (+ decoy patches) are pasted onto a procedural synthetic canvas; 0 is off. Synthetic-only by measurement (report 73 §9: own estimated / generic COCO backgrounds never beat it).
 background_prob = 0.25
 

@@ -46,7 +46,7 @@ DATA_KEYS = frozenset({
     'reduce', 'hflip', 'tile_wh', 'tile_scale', 'tile_bg_per_frame',
     'alpha', 'balance_datasets', 'boxes_by_dataset',
     'box_target', 'antialias', 'grayscale_prob', 'vflip',
-    'input_norm', 'scale_range', 'background_prob', 'invert_prob',
+    'input_norm', 'scale_range', 'background_prob', 'invert_prob', 'translate',
 })
 # Measured and deleted (report 73). Named here so an old config fails with the reason, not as a
 # generic unknown key -- and never trains silently without the lever it asked for.
@@ -286,6 +286,10 @@ def load_detector_config(path, out=None, iters=None, device=None) -> dict:
             or not 0 < float(sr[0]) <= float(sr[1])):
         raise SystemExit(f'[data].scale_range must be [lo, hi] with 0 < lo <= hi, got {sr!r}.')
     data['scale_range'] = [float(sr[0]), float(sr[1])]
+    # absent only when the base file predates the key (an editable install can resolve the base to another checkout); the value is then the pre-knob 0.08, the same as the shipped file
+    data['translate'] = float(data.get('translate', 0.08))
+    if not 0.0 <= data['translate'] <= 0.5:
+        raise SystemExit(f'[data].translate must be in [0, 0.5] (fraction of the frame per axis), got {data["translate"]}.')
     af = data['annot_frac']
     data['annot_frac'] = None if af in (None, '', []) else float(af)
     if data['annot_frac'] is not None and not 0.0 <= data['annot_frac'] <= 1.0:

@@ -39,6 +39,21 @@ def test_rotation_off_is_byte_identical_and_on_turns_about_its_centre():
     np.testing.assert_allclose(fixed, [300.0, 700.0], atol=1e-3)
 
 
+def test_translate_bounds_the_shift_and_zero_leaves_the_frame_in_place():
+    """`translate` is the per-axis shift as a fraction of the frame: at scale 1 with no flip or
+    rotation the translation column is the draw itself, bounded by translate*w and translate*h;
+    translate=0 is the identity."""
+    size = (640, 360)
+    shifts = np.array([random_affine(size, np.random.default_rng([3, seed]), scale=(1.0, 1.0),
+                                     hflip=0.0, translate=0.25)[:, 2]
+                       for seed in range(200)])
+    assert np.all(np.abs(shifts[:, 0]) <= 0.25 * size[0] + 1e-3)
+    assert np.all(np.abs(shifts[:, 1]) <= 0.25 * size[1] + 1e-3)
+    assert np.abs(shifts[:, 0]).max() > 0.08 * size[0]
+    M = random_affine(size, np.random.default_rng(5), scale=(1.0, 1.0), hflip=0.0, translate=0.0)
+    np.testing.assert_allclose(M, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], atol=1e-5)
+
+
 def test_photometric_is_one_gain_draw():
     """`photometric(img, rng)` consumes exactly ONE `uniform(0.7, 1.3)` and applies it as a
     clipped gain -- the augmentation stream's draw order rests on this."""

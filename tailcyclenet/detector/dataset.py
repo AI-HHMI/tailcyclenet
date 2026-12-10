@@ -138,7 +138,7 @@ class BoxDataset(IndexWeights, Dataset):
                  boxes_by_dataset=None, include_roots=None, datasets=None,
                  box_target='square', antialias=False, grayscale_prob=0.0, vflip=0.0,
                  input_norm='none', scale_range=(0.8, 1.25), background_prob=0.0,
-                 invert_prob=0.0):
+                 invert_prob=0.0, translate=0.08):
         """Build the per-view/per-frame index of labelled items for one or more dataset roots.
 
         Every opt-in lever defaults to OFF, so an arm moves one key at a time. Absent-only frames
@@ -196,6 +196,7 @@ class BoxDataset(IndexWeights, Dataset):
         self.grayscale_prob = float(grayscale_prob)
         self.vflip = float(vflip)
         self.rotate_deg = float(rotate_deg)
+        self.translate = float(translate)
         self.augment = augment
         self.strong = bool(strong)
         self.reduce = reduce
@@ -687,7 +688,7 @@ class BoxDataset(IndexWeights, Dataset):
         rng = self._visit_rng() if self.augment and self.train else None
         warp = (random_affine(size, rng, scale=self.scale_range, hflip=self.hflip,
                               rotate_deg=self.rotate_deg, centre=self._warp_centre(i),
-                              vflip=self.vflip)
+                              vflip=self.vflip, translate=self.translate)
                 if rng is not None else None)
         boxes = self.boxes_for(i, warp)
         negative_supervision = self.negative_supervision_for(sess, gid, f, ci)

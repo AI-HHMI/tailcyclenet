@@ -528,31 +528,27 @@ def associate_group(raw, session, gid, max_instances, link=False, min_views=2,
         track -- 3D multiview default: `CrossViewTracker`, one cross-view target set carried
             across frames; `False` restores the memoryless per-frame `associate`.
         link -- tracker-less linking: 2D `link_two_stage` (link_two_stage_2d=False: `link_rows`).
-        min_views / max_move -- passed through to the tracker / `associate`; max_move defaults
-            to the measured 1.25 box-side gate.
-        max_age -- the tracker's and the linkers' SHARED patience window: frames without
-            evidence before a slot or row is retired. None: 8 with the 3D tracker (measured
-            3dzef), 24 for tracker-less linking (33-fish 2D clips: 8 -> 24 cut slot changes on
-            the crowded labelled window 22 -> 15 with the 35 -> 33 row cap).
+        min_views / max_move -- passed to the tracker / `associate`; max_move defaults to the
+            measured 1.25 box-side gate.
+        max_age -- the tracker's and linkers' SHARED patience: frames without evidence before a
+            slot or row retires. None: 8 with the 3D tracker (measured 3dzef), 24 tracker-less
+            (33-fish 2D: 8 -> 24 cut crowded-window slot changes 22 -> 15, with the row cap 35 -> 33).
         refill_radius -- `link_two_stage`'s lapsed-row refill gate in box sides (<= 0: location blind).
-        stats -- accumulates association counters when given.
-        state -- makes calls equal to one concatenated call; `None` builds fresh state.
+        stats / state -- stats accumulates association counters; state makes calls equal to one
+            concatenated call (None builds fresh state).
         duplicate_radius / duplicate_persist -- the 3D --track backstop's duplicate-retirement
             geometry; inert without a tracker (2D or track=False).
-        frame_base -- the SOURCE frame of `raw`'s own frame 0, threaded to a freshly built
-            tracker so its `identity_events` are source-absolute even on a ranged run whose
-            tracker is first built on an aligned lead-in batch; inert once `state` already
-            holds one (the tracker is built exactly once).
+        frame_base -- the SOURCE frame of `raw`'s frame 0, threaded to a freshly built tracker so its
+            `identity_events` are source-absolute on a ranged run; inert once `state` holds one.
         assoc_score_order -- `associate`'s `score_order` (TR6a), with or without a tracker.
         track_age_decay / track_affinity_2d / track_camera_claims -- T2 / TR3 / TR2 (tracker).
         assoc_fast -- `associate`'s `fast` (TR7): identical groups with less work.
         assoc_random_drop -- DIAGNOSTIC rule-14 control: drop passing groups at this rate.
-        assoc_res_max_body / body_size -- the body gate; body_size None = `provisional_body_size` from
-            these detections (<= 48 frames, once per `state`, `stats['body_provisional']`; none -> no rows).
+        assoc_res_max_body / body_size -- the body gate; body_size None = `provisional_body_size`
+            from these detections (<= 48 frames, once per `state`, `stats['body_provisional']`; none -> no rows).
     Outputs:
-        The same pair re-indexed so row `a` is one animal -- across cameras always, and across
-        frames wherever a tracker or `link_rows` ran. In 2D the row index is the only identity.
-    Notes:
+        The same pair re-indexed so row `a` is one animal: across cameras always, across frames
+        wherever a tracker or `link_rows` ran. In 2D the row index is the only identity.
         Cross-view geometry is built once for a static rig, per frame for a moving one.
     """
     import numpy as np
@@ -774,7 +770,7 @@ def link_two_stage(boxes, scores, n_rows, max_move=1.25, max_age=MAX_AGE_LINK, s
                 side = 0.5 * (box_sides(g0)[:, None] + box_sides(e[free])[None])
                 okd = (dd <= refill_radius * np.maximum(side, 1e-6)) | ~gfin[:, None]
                 okd |= (age[open_rows] > max_age + refill_patience)[:, None]
-                dd[~gfin] = 1e9                    # never-seen rows take what the seen rows leave
+                dd[~gfin] = 1e9
                 rr, cc = linear_sum_assignment(np.where(okd, dd, 1e12))
                 for i, j in zip(rr, cc):
                     if okd[i, j]:

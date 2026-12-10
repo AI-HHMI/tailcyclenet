@@ -45,6 +45,7 @@ class _CameraOffsets(dict):
     _rig = None
 
     def _push(self, name, value):
+        """Write `value[:2]` into the camera named `name`, if the rig is attached."""
         rig = self._rig
         if rig is None:
             return
@@ -53,14 +54,17 @@ class _CameraOffsets(dict):
                 cam.set_offset([float(v) for v in value[:2]])
 
     def __setitem__(self, name, value):
+        """Store `value` under `name` and push it into that camera."""
         super().__setitem__(name, value)
         self._push(name, value)
 
     def update(self, *args, **kwargs):
+        """Route every key through `__setitem__` so the cameras stay in step."""
         for name, value in dict(*args, **kwargs).items():
             self[name] = value
 
     def setdefault(self, name, default=None):
+        """Like `dict.setdefault`, but a new value goes through `__setitem__`."""
         if name not in self:
             self[name] = default
         return self[name]
@@ -84,6 +88,7 @@ class Rig:
     calibrated: dict[str, bool]
 
     def __post_init__(self):
+        """Wrap `offset` in a `_CameraOffsets` and push each value into its camera."""
         offsets = _CameraOffsets(self.offset)
         offsets._rig = self
         for name, value in offsets.items():

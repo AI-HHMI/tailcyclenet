@@ -50,6 +50,9 @@ def apply_staged_unfreeze(model, opt, opt_cfg: dict, iteration: int,
     Returns None when nothing fired; idempotent by delegation (upstream flips the flag on the
     first fire and returns False forever after).
 
+    `reset_compiled` runs first: the model was compiled while frozen, so released blocks would
+    never get a gradient without it.
+
     The norms extension is applied AFTER upstream has set `requires_grad` -- upstream re-freezes
     everything first, so doing this earlier would be undone. Every tensor now trainable and not
     already held is routed; membership is by `id`, so a param the optimizer already holds is
@@ -62,7 +65,7 @@ def apply_staged_unfreeze(model, opt, opt_cfg: dict, iteration: int,
         return None
     if not model.unfreeze_video_encoder(int(iteration)):
         return None
-    reset_compiled(model)   # compiled while frozen => the released blocks would never get a gradient
+    reset_compiled(model)
 
     encoder = model.scene_encoder.encoder
     n_last = getattr(model, 'video_encoder_finetune_last_n_layers', None)

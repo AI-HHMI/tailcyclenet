@@ -240,7 +240,6 @@ def make_multiview(src: Path, out: Path, prefix: str, folders: list[Path], rejec
         sizes[cam] = (int(im.shape[1]), int(im.shape[0]))
     rig, cal_name = calibrated_rig(src, prefix, sizes, sarah_cal_root)
     raw = np.stack([np.stack([r['xy'] for r in rows]).reshape(-1, 2) for rows in csv_data])
-    # the rig's cameras carry the crop offset (Rig.offset pushes it in), so raw image pixels go in as they are
     rig, work, p3, stats = refine_rig(rig, raw, reject_px)
 
     dst = out / 'train' / _session_id(prefix)

@@ -96,7 +96,7 @@ def project(session, pred, cam, gid=None, frames=None):
     with torch.no_grad():
         p = torch.as_tensor(np.asarray(pred).reshape(-1, 3),
                             dtype=obj.matrix.dtype, device=obj.matrix.device)
-        xy = obj.project(p).cpu().numpy()  # offset-aware: already stored-image pixels
+        xy = obj.project(p).cpu().numpy()
     return xy.reshape(pred.shape[:-1] + (2,)).astype(np.float32)
 
 

@@ -560,7 +560,6 @@ class BoxDataset(IndexWeights, Dataset):
             if warp is not None:
                 src = apply_affine(src, (warp, None))
             if use_instances:
-                # clip the box as a region; never drop its corners (see `_clip_box`)
                 src = _clip_box(src, frame_box)
                 if tile_box is not None:
                     src = _clip_box(src, tuple(float(v) for v in tile_box))

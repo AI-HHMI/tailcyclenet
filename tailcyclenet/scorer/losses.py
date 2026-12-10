@@ -81,8 +81,9 @@ def _triplet_values(scores, precisions, labels, pull_weight=1.0, selective=False
     (view A vs the anchor's view B). 1.0 is the installed algebra. That pull is what drives a
     fresh scorer into the constant-score attractor (dev/reports/75): at a tie it shrinks every
     score difference the two views do not share, faster than the ranking term can grow one.
-    ``selective`` applies the pull only to rows already ranked correctly against both close
-    members (see the body).
+    ``selective`` is Selectively Contrastive (Xuan et al., ECCV 2020): the pull acts only on rows
+    already ranked past BOTH close members. A HARD row (distant member not yet ranked past both)
+    gets no positive pull. The gate is detached; it only chooses which rows the pull acts on.
     """
     if scores.numel() == 0:
         zero = scores.sum() * 0.0
@@ -97,9 +98,6 @@ def _triplet_values(scores, precisions, labels, pull_weight=1.0, selective=False
     distant_prec = precisions[~close_mask].reshape(-1, 1)
     pull = torch.abs(close_scores[:, 0] - close_scores[:, 1])
     if selective:
-        # Selectively Contrastive (Xuan et al., ECCV 2020): no positive pull on a HARD row --
-        # one whose distant member is not yet ranked past BOTH close members. The gate is
-        # detached; it only chooses which rows the pull acts on.
         hardest = torch.max((distant_scores - close_scores) * example_type, dim=-1).values
         pull = pull * (hardest < 0).detach().to(pull.dtype)
     dist_pos = float(pull_weight) * pull

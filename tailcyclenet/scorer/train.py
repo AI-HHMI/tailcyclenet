@@ -47,7 +47,8 @@ from .contract import refuse_deleted_data_keys
 from .triplet import seed_worker
 
 
-COLLAPSE_GAP = 1e-4   # |val score gap| below this counts as the constant-score attractor
+# |val score gap| below this counts as the constant-score attractor
+COLLAPSE_GAP = 1e-4
 
 
 def warm_start_names(base_reg) -> tuple[str, ...] | None:
@@ -395,12 +396,15 @@ def _resume_candidate(model, ckpt_path, output_granularity: str, base_reg,
 
 def _optimizer_and_resume(model, fresh: set, opt_cfg: dict, resume_state, resume_file, base_reg,
                           names=None):
-    """(optimizer, resume_state): a resume that does not load falls back to a clean warm start."""
+    """(optimizer, resume_state): a resume that does not load falls back to a clean warm start.
+
+    A staged unfreeze that already fired is replayed before the saved optimizer state loads, so
+    the param groups match the saved ones.
+    """
     optimizer = build_optimizer(model, fresh, opt_cfg)
     if resume_state is not None:
         try:
             model.load_state_dict(resume_state['model_state'], strict=True)
-            # a staged unfreeze that already fired must be replayed so the groups match
             apply_staged_unfreeze(model, optimizer, opt_cfg,
                                   int(resume_state.get('iteration', 0)), fresh=fresh)
             verdict = check_resume(optimizer, resume_state['optimizer_state'])

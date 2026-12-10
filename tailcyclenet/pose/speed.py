@@ -1,10 +1,9 @@
-"""Training speedups (`[training.speed]`): scoped bf16 autocast, per-block torch.compile, and the
-encoder's activation checkpointing.
+"""Training speedups (`[training.speed]`): bf16 autocast, per-block torch.compile, activation checkpointing.
 
-A port of tracktail 0.6.2's `tracktail.model.speed` to this repo's model, which tracktail's own
-helper does not cover: the v7 MoE carries a SECOND decoder (E2, `set_decoder.SetDecoder`, a copy
-of the host's), and the staged unfreeze changes which encoder blocks need a backward mid-run.
-With the section absent training runs as if it said (measured on L4, report 88):
+A port of tracktail 0.6.2's `tracktail.model.speed` to this repo's model, which tracktail's helper does not
+cover: the v7 MoE carries a SECOND decoder (E2, `set_decoder.SetDecoder`, a copy of the host's), and the
+staged unfreeze changes which encoder blocks need a backward mid-run. With the section absent, training runs
+as if it said (measured on L4, report 88):
 
     [training.speed]
     enabled = true
@@ -12,27 +11,21 @@ With the section absent training runs as if it said (measured on L4, report 88):
     compile = ["encoder"]                    # torch.compile per V-JEPA block
     encoder_activation_checkpointing = "auto"  # trainable blocks only, when memory needs it
 
-`encoder_activation_checkpointing` checkpoints only a block that will have a backward (trainable
-parameters or an input that requires grad): the 16 always-frozen blocks, and every block before
-the staged unfreeze, build no graph, so checkpointing them only cost the Python wrapper (the
-library flag checkpoints every block). The answer is re-read per call, so the unfreeze turns it on
-for the blocks it releases. `false` keeps every activation (+~4 GB on social-dannce unfrozen,
-~7% faster there). `"auto"` (default): on under `AUTO_CKPT_MIN_GB` of GPU memory (an L4), off above;
-when off, a one-process run's CUDA OOM turns it on and retries the step (DDP: the memory rule only).
-`enabled = false` restores fp32 eager (the activation-checkpointing key still applies). Every
-patch is on the module INSTANCE (`forward` attribute, `Module.compile`), so parameter names and
-`state_dict` keys are unchanged and a checkpoint loads either way; inference never calls this and
-keeps its own `set_scene_speed` levers. bf16 is used only on a CUDA GPU with NATIVE bf16
-(compute capability 8.0+; torch's default check also accepts emulated bf16, which is slower than
-fp32) and compile only on CUDA with compute capability 7.0+ (triton's floor); otherwise those parts
-are skipped by name with the reason recorded, and training runs fp32 / eager.
+`encoder_activation_checkpointing` checkpoints only blocks that will have a backward (trainable parameters or
+an input that requires grad): the 16 always-frozen blocks and every block before the staged unfreeze build no
+graph, so checkpointing them only costs the wrapper. The setting is re-read per call, so the unfreeze turns it
+on for the blocks it releases. `false` keeps every activation (+~4 GB on social-dannce unfrozen, ~7% faster
+there). `"auto"` (default): on under `AUTO_CKPT_MIN_GB` of GPU memory (an L4), off above; when off, a one-process run's CUDA OOM turns it on and retries the step (DDP: the memory rule only). `enabled = false`
+restores fp32 eager (the activation-checkpointing key still applies). Patches sit on the module INSTANCE
+(`forward`, `Module.compile`), so parameter names and `state_dict` keys are unchanged; inference keeps its own
+`set_scene_speed` levers. bf16 only on a CUDA GPU with NATIVE bf16 (compute capability 8.0+; torch's default
+check also accepts emulated bf16, slower than fp32); compile only on CUDA with capability 7.0+ (triton's
+floor). Otherwise those parts are skipped by name with the reason recorded, and training runs fp32 / eager.
 
-With the compile cache reset at the staged unfreeze (`reset_compiled`), these defaults match
-fp32 at 60k on cylinder and climbing_wall and run about 1.4-1.5x faster end-to-end. To opt out,
-set `autocast_bf16 = []` and/or `compile = []`, or `enabled = false`. TF32 follows the trainer's
-existing setting.
-
-Parts: `encoder` = the V-JEPA ViT; `decoder` = E1/E2 attention + MLP blocks (heads stay fp32).
+With the compile cache reset at the staged unfreeze (`reset_compiled`), these defaults match fp32 at 60k on
+cylinder and climbing_wall and run about 1.4-1.5x faster end-to-end. To opt out, set `autocast_bf16 = []`
+and/or `compile = []`, or `enabled = false`. TF32 follows the trainer's existing setting. Parts: `encoder` =
+the V-JEPA ViT; `decoder` = E1/E2 attention + MLP blocks (heads stay fp32).
 """
 from __future__ import annotations
 

@@ -100,7 +100,8 @@ def train_contrastive(c, device='cuda', seed=0, N=0, max_batches=15000, patience
                       alpha=0.5, ss_stop=0.91, log=print):
     """Crops `c` (`crops.box_crops` output) -> a `pixid.train_pixid`-shaped result dict (module docstring).
 
-    N: identities; 0 = the modal number of ok rows per frame."""
+    N: identities; 0 = the modal number of ok rows per frame.
+    Row-frames are (t, s) pairs: every one with `tid[s, t] >= 0` is a tracklet row-frame."""
     t00 = time.time()
     dev = torch.device(device if (device != 'cuda' or torch.cuda.is_available()) else 'cpu')
     cuda = dev.type == 'cuda'
@@ -132,12 +133,14 @@ def train_contrastive(c, device='cuda', seed=0, N=0, max_batches=15000, patience
         opt = torch.optim.Adam(m.parameters(), 1e-3)
 
         def fwd(x):
+            """Run the net on `x` (bf16 autocast on CUDA), returning float32 embeddings."""
             if cuda:
                 with torch.autocast('cuda', dtype=torch.bfloat16):
                     return m(x).float()
             return m(x)
 
         def prep(s, t, aug=False, th0=0.0):
+            """Pixel-prep the crops of row-frames (`s`, `t`), optionally augmented."""
             return pixid.prep(Xg[s, t][:, None], circ, aug=aug, th0=th0)
 
         Ps_neg = (nal[ni] + nal[nj]).astype(np.float64)
@@ -146,16 +149,19 @@ def train_contrastive(c, device='cuda', seed=0, N=0, max_batches=15000, patience
         ls_neg, ls_pos = np.zeros(len(ni)), np.zeros(len(frag))
 
         def draw(P_s, ls, n):
+            """Draw `n` indices from `P_s` mixed with the per-item losses `ls`."""
             P = alpha * P_s + (1 - alpha) * (ls / ls.sum() if ls.sum() > 0 else P_s)
             return rng.choice(len(P), n, p=P / P.sum())
 
         def img_of(fi, n):
+            """Draw `n` random image indices within fragment `fi`."""
             return f0[fi] + (rng.random(n) * nal[fi]).astype(int)
 
-        allidx = np.argwhere(tid.T >= 0)                      # (t, s) of every tracklet row-frame
+        allidx = np.argwhere(tid.T >= 0)
         evsub = allidx[rng.permutation(len(allidx))[:min(1000 * N, len(allidx))]]
 
         def embed(idx):
+            """Embed the (t, s) pairs in `idx`, averaged over TTA rotations (eval mode, no grad)."""
             m.eval()
             out = []
             with torch.no_grad():

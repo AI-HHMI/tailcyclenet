@@ -511,7 +511,9 @@ def test_link_two_stage_refill_waits_for_a_nearby_box():
             put(1, t, 1000.0, 0.94)     # a far, high-scoring spurious box while B is hidden
     rows_g, _ = link_two_stage(boxes, scores, 2, max_age=3, refill_radius=3.0)[:2]
     rows_b, _ = link_two_stage(boxes, scores, 2, max_age=3, refill_radius=0.0)[:2]
-    xb = lambda rows, t: sorted(float(np.nanmean(rows[r, t, [0, 2]])) for r in range(2)
-                                if np.isfinite(rows[r, t]).all())
+    def xb(rows, t):
+        return sorted(float(np.nanmean(rows[r, t, [0, 2]])) for r in range(2)
+                      if np.isfinite(rows[r, t]).all())
+
     assert 1000.0 in xb(rows_b, 12)     # blind refill grabs the far box
     assert 1000.0 not in xb(rows_g, 12) and xb(rows_g, 16) == [5.0, 500.0]

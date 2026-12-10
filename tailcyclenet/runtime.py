@@ -53,7 +53,7 @@ def launch(args):
             'its own optimizer rather than handing it to Fabric (PoseDualOptimizer is not an\n'
             'Optimizer subclass, and at 32-true/bf16-mixed a Fabric optimizer wrapper adds\n'
             'nothing). Use --precision 32-true, or bf16-mixed.')
-    if devices != 1 and not cpu and str(args.device) != 'cuda:0':
+    if devices != 1 and not str(args.device).startswith('cpu') and str(args.device) != 'cuda:0':
         raise SystemExit(
             f'--device {args.device} names ONE gpu and --devices {args.devices} asks for several. '
             'At --devices != 1 the launcher places every rank, so --device would be silently '

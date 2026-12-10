@@ -13,3 +13,6 @@ video_encoder_hierarchical = false   # one feature map, no 4-level taps
 
 [training]
 checkpoint_path = ""   # fresh decoder: nothing warm-started, the rung is only the encoder init
+
+[training.speed]
+compile = []   # per-block torch.compile of the dilated ResNet bottlenecks trips an inductor stride assertion in the backward pass (3x3 conv weight, channels-last layout), so this rung runs eager

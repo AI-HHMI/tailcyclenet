@@ -682,6 +682,10 @@ class BoxDataset(IndexWeights, Dataset):
         input is the frame at `tile_scale`, not the tile size. One warpAffine composes decode
         scale, augmentation and letterbox-or-tile geometry. The strong suite is appearance-only
         except cutout, which withholds targets it covers.
+
+        The warp's grey border is exactly PAD until the train gain: `normalize_input` and `invert`
+        find the border by that exact value, so a gained or noised border would count as content
+        (a ~65% grey spike in the equalise histogram). It is restored after the strong ops.
         """
         sess, gid, f, ci = self.index[i]
         size = tuple(sess.rig.size(sess.cam_names[ci]))
@@ -714,10 +718,6 @@ class BoxDataset(IndexWeights, Dataset):
             W = np.vstack([warp, [0, 0, 1]]) if warp is not None else np.eye(3, dtype=np.float32)
             img = warp_image(img, (L @ W @ D)[:2], self.input_wh, self.antialias)
             if warp is not None:
-                # The warp's grey border is exactly PAD here and nowhere after the gain below.
-                # `normalize_input` and `invert` find the border by that exact value, as the
-                # deployed letterbox gives it, so a gained or noised border would be counted as
-                # content (a ~65% grey spike in the equalise histogram). Restore it at the end.
                 border = ~_content_mask(img)
                 img = photometric(img, rng)
                 if self.strong:

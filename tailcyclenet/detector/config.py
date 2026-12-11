@@ -286,7 +286,6 @@ def load_detector_config(path, out=None, iters=None, device=None) -> dict:
             or not 0 < float(sr[0]) <= float(sr[1])):
         raise SystemExit(f'[data].scale_range must be [lo, hi] with 0 < lo <= hi, got {sr!r}.')
     data['scale_range'] = [float(sr[0]), float(sr[1])]
-    # absent only when the base file predates the key (an editable install can resolve the base to another checkout); the value is then the pre-knob 0.08, the same as the shipped file
     data['translate'] = float(data.get('translate', 0.08))
     if not 0.0 <= data['translate'] <= 0.5:
         raise SystemExit(f'[data].translate must be in [0, 0.5] (fraction of the frame per axis), got {data["translate"]}.')

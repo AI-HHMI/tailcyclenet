@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.2 (2026-12-11)
+
+### Fixes
+- Detector training: a warped training view keeps its grey border at exactly 114 (`PAD`) through the photometric gain and the strong augmentations. The gain and the noise used to change the border, so `normalize_input` and `invert` counted it as image content, and the equalise histogram spiked near 65% grey. Detector runs trained with augmentation on 0.6.2 see slightly different border pixels, so their numbers move.
+- `--device cuda:N` with `--devices` above 1 is refused on CPU-only hosts too. It used to be accepted there and the device choice was silently ignored. `--device cpu` is unchanged.
+
+### New config key
+- `[data].translate` in `configs/detector.toml`: the random shift of the train similarity, uniform in +-`translate` of the frame size per axis. Larger values push animals toward and past the frame edges, where their boxes are clipped. The default 0.08 is the value every earlier run used, so default runs are unchanged. Must be in [0, 0.5].
+
+### Lint
+- Ruff E731 is fixed (a lambda assignment became a `def`), and comment-lint findings moved into docstrings. No behaviour change.
+
 ## 0.6.1 (2026-12-08)
 
 ### Behaviour changes (defaults differ from 0.6.0)

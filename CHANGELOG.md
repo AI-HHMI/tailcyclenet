@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+- The README is rewritten for users: install, the train-and-run workflow, several animals, and checking results. New pages in `docs/`: an index, a command reference, training, preparing data, outputs, and troubleshooting (no GPU, choosing GPUs, offline use, library errors).
+- Help text: `infer --refine` now says it is off by default in 2D and 3D (it used to say on in 3D). `--refine-px`, `--box-prompt`, `--anchor`, `--precision`, `--camera-batch` and the `--identity` options are reworded in plain words, and `infer --device`, `infer --max-animals`, `score --device/--top/--limit`, `render --fps/--max-side`, `train --no-warm-start` and the `eval` arguments gained help. `tailcyclenet render --help` shows its own name. No behaviour change.
+
 ## 0.6.2 (2026-12-11)
 
 ### Fixes

@@ -382,9 +382,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     spd = ap.add_argument_group('speed and memory (output-neutral)')
     spd.add_argument('--precision', choices=('fp32', 'bf16', 'fp16'), default='bf16',
-                     help='autocast dtype for the scene encode only.')
+                     help='number format for the video encoder (default bf16).')
     spd.add_argument('--camera-batch', action=argparse.BooleanOptionalAction, default=True,
-                     help='encode all cameras in one scene-encoder call per window.')
+                     help='encode all cameras of a window together (default). --no-camera-batch '
+                          'encodes them one at a time, with a lower GPU memory peak.')
     spd.add_argument('--assoc-fast', action=argparse.BooleanOptionalAction, default=True,
                      help='TR7: cross-view association with cached rays/projections and pairs '
                           'that fail their own residual gate dropped before support counting; '

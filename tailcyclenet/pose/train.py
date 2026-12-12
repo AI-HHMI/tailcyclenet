@@ -196,7 +196,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help='disable TF32 matmuls/convs (on by default)')
     ap.add_argument('--num-workers', type=int, default=None,
                     help='loader workers PER RANK; the total is this times the world size')
-    ap.add_argument('--no-warm-start', action='store_true')
+    ap.add_argument('--no-warm-start', action='store_true',
+                    help='do not load weights from [training].checkpoint_path')
     ap.add_argument('--no-resume', action='store_true',
                     help='start from iteration 0 even if the run folder holds a checkpoint_last')
     ap.add_argument('--no-wandb', action='store_true', help='ignore the [wandb] config block')

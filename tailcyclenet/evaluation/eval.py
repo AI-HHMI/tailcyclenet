@@ -1,7 +1,7 @@
-"""Score a prediction file against the labels. Offline and model-free.
+"""Score a prediction session against the labels. Offline and model-free.
 
 Body of `tailcyclenet eval` (`tailcyclenet/__main__.py`) and of `scripts/eval.py`
-(`pixi run python scripts/eval.py pred.npz --data <dataset> --split test`) -- both call this
+(`pixi run python scripts/eval.py pred/ --data <dataset> --split test`) -- both call this
 module's `main()` unchanged.
 
 `err` is a mean over MATCHED points -- read it beside `cov`; the interval is a PAIRED bootstrap
@@ -326,9 +326,10 @@ def _parser():
     """The `eval` command line."""
     ap = argparse.ArgumentParser(prog='tailcyclenet eval', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('predictions', type=Path)
-    ap.add_argument('--data', required=True, type=Path)
-    ap.add_argument('--split', default='test')
+    ap.add_argument('predictions', type=Path,
+                    help='a prediction session folder from infer (or a legacy .npz)')
+    ap.add_argument('--data', required=True, type=Path, help='the labelled dataset root')
+    ap.add_argument('--split', default='test', help='which split of --data to score (default test)')
     ap.add_argument('--pck', default=None, help='comma-separated thresholds; default per mode')
     ap.add_argument('--mota-dist', type=float, default=None,
                     help='match radius for MOTA; default is half the median animal extent '

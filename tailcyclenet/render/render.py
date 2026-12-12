@@ -339,7 +339,7 @@ def session_for_prediction(pred, data=None, split=None):
 
 def build_parser() -> argparse.ArgumentParser:
     """The CLI parser for `tailcyclenet render` / `scripts/render.py`."""
-    ap = argparse.ArgumentParser(description=__doc__,
+    ap = argparse.ArgumentParser(prog='tailcyclenet render', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--pred', required=True, type=Path,
                     help='a prediction SESSION directory from infer. An .npz is refused -- an '
@@ -373,8 +373,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument('--skeleton', type=Path, default=None,
                      help='TOML file containing a top-level skeleton = [[name, name], ...] '
                      'override')
-    ap.add_argument('--fps', type=float, default=15)
-    ap.add_argument('--max-side', type=int, default=1600)
+    ap.add_argument('--fps', type=float, default=15, help='frame rate of the written video')
+    ap.add_argument('--max-side', type=int, default=1600,
+                    help='downscale so the longer side is at most this many px')
     return ap
 
 

@@ -713,9 +713,11 @@ def main(argv=None):
                         help='zero-based exclusive window-index stop')
     parser.add_argument('--out', required=True,
                         help='where QC artefacts go (frame mode also writes window_scores.pq)')
-    parser.add_argument('--device', default='cpu')
-    parser.add_argument('--top', type=int, default=10)
-    parser.add_argument('--limit', type=int, default=None)
+    parser.add_argument('--device', default='cpu', help='where to run the scorer (default cpu)')
+    parser.add_argument('--top', type=int, default=10,
+                        help='rows per section of the worst-first report')
+    parser.add_argument('--limit', type=int, default=None,
+                        help='stop after this many windows (a quick look)')
     parser.add_argument('--window-offset', action=_Deleted, help=argparse.SUPPRESS)
     parser.add_argument('--spans-csv', default=None,
                         help='CSV of session,group,animal,span_start,span_len: score only windows '

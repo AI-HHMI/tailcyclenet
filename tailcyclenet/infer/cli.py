@@ -100,7 +100,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="the registry entry to read this data's keypoints as, when the folder "
                          "name is not it; checked against the session's own names.")
     ap.add_argument('--groups', default=None, help='comma-separated group ids to restrict to')
-    ap.add_argument('--device', default='cuda:0')
+    ap.add_argument('--device', default='cuda:0',
+                    help='GPU to run on (default cuda:0), or cpu. Falls back to cpu when no '
+                         'GPU is visible.')
 
     vid = ap.add_argument_group('--videos input')
     vid.add_argument('--calibration', type=Path, default=None,
@@ -129,11 +131,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     win = ap.add_argument_group('window loop')
     win.add_argument('--anchor', default=None, choices=ANCHORS,
-                     help="default: none for a plain (box-FiLM) checkpoint on a 3D session "
-                          "(report 86: -1.13 mm vs carry on 3dpop, OVC on), carry on a 2D one "
-                          "and for a MoE checkpoint; a set-only 3D checkpoint allows "
-                          "none only; "
-                          "'labels' is an ORACLE, not a deployment number")
+                     help="whether each window starts from the previous window's prediction. "
+                          "carry: yes (default in 2D, and for a mixture-of-experts checkpoint). "
+                          "none: no (default for a plain box-model checkpoint in 3D, and the "
+                          "only choice for a set-only 3D checkpoint). self: seed from the "
+                          "window's own first pass. labels: seed from the ground-truth labels, "
+                          "for evaluation only.")
     win.add_argument('--overlap', type=int, default=4,
                      help='frames each window shares with its predecessor (sweep per root).')
     win.add_argument('--n-frames', type=int, default=None, help='default: the run\'s own')
@@ -148,7 +151,7 @@ def build_parser() -> argparse.ArgumentParser:
                           'resume.')
     win.add_argument('--refine', action=argparse.BooleanOptionalAction, default=None,
                      help="re-crop each window to the first pass's own prediction and predict "
-                          'again. Default: on in 3D, off in 2D (on for a box model).')
+                          'again. Default: off in 2D and 3D.')
     win.add_argument('--refine-all-cams', action=argparse.BooleanOptionalAction, default=False,
                      help='TR1, 3D --refine: pass 2 re-crops every calibrated camera from pass '
                           "1's pose with a per-camera overlap test (drop a camera whose refined"
@@ -209,15 +212,15 @@ def build_parser() -> argparse.ArgumentParser:
                           'box (an exploded or collapsed carry). 0 = off. Default 2.0.')
     win.add_argument('--refine-px', type=int, default=None,
                      help="run --refine's FIRST pass at this resolution (96-192 plateau, 64 "
-                          'cliff). No default.')
+                          'cliff). Default: 128 when the box prompt is on.')
     win.add_argument('--box-prompt', default=None,
                      choices=('auto', 'firstonly', 'none', 'labels', 'detector'),
-                     help='box prompt for a box model: `auto` uses the detector/boxes file and '
-                          "refuses without one; `firstonly` (default) gives it only at each "
-                          "animal's first window; `labels` is an ORACLE; `none` forces it off. "
-                          'Given --detector / --boxes, a box-FiLM checkpoint (and a set-decoder '
-                          'one) defaults to `detector` (every window), the setting every report-86 '
-                          'and MX0e number was measured with; without them, `firstonly`.')
+                     help='box prompt for a box model. Default: `detector` (every window) when '
+                          '--detector / --boxes is given, else `firstonly`. `auto` uses the '
+                          'detector/boxes file and refuses without one; `firstonly` gives it '
+                          "only at each animal's first window; `labels` is an ORACLE; `none` "
+                          'forces it off. `detector` is the setting every report-86 and MX0e '
+                          'number was measured with.')
     win.add_argument('--moe-route', default=None, choices=('contact', 'e1', 'e2'),
                      help='v7 2D MoE checkpoints only (a set decoder, E2): `contact` (default) '
                           'routes each slot-frame to E2 by the contact rule with hysteresis; '
@@ -263,7 +266,9 @@ def build_parser() -> argparse.ArgumentParser:
     det.add_argument('--det-nms-center-dist', type=float, default=NMS_CENTER_DIST,
                      help='second NMS test in box sides: suppress a candidate whose centre is '
                           'this close to a kept box; negative disables.')
-    det.add_argument('--max-animals', type=int, default=0)
+    det.add_argument('--max-animals', type=int, default=0,
+                     help='animals to track per frame. 0 (default) = the number of labelled '
+                          'animals in each group. Required with --videos.')
     det.add_argument('--det-top-k', type=int, default=0,
                      help='detections kept per frame-camera; 0 follows --max-animals')
     det.add_argument('--allow-detector-transfer', action='store_true', default=False,
@@ -337,29 +342,27 @@ def build_parser() -> argparse.ArgumentParser:
                             '+0.0001 [-0.0001, +0.0004], idsw 22->23, IDF1 -0.0001; train Seq30'
                             ' idsw 25->20 (2026-10-19).')
     ident.add_argument('--identity-bridge', action='store_true',
-                       help='OPT-IN post-pass repairing the slot permutation a hard interaction '
-                            'leaves; TRADES MISSES FOR IDENTITY (quote miss and coverage with '
-                            'its idsw). Edits the written session in place.')
+                       help='opt-in 2D repair pass for identity swaps after close interactions. '
+                            'It drops some detections to keep identities right. Edits the written '
+                            'session in place. Not together with --identity.')
     ident.add_argument('--identity', action='store_true',
-                       help='2D OPT-IN: the TrackGraph identity stack (report 76 v7 / PREREG8). An in-loop '
-                            'tracktail carry witness, then per-video pixel-ID crops + a pixel-ID net, '
-                            'the v8 gate (C0 AND [v7 bar OR McNemar + null]) and, when it opens, the '
-                            'F2 + C0 relabel of animal_id; closed = the rows unchanged. Edits the '
-                            'written session in place; the gate inputs and decision go to '
-                            '[provenance] and identity.json.')
+                       help='opt-in 2D identity pass: learns what each animal looks like from the '
+                            'video and relabels animal_id so each animal keeps one id for the whole '
+                            'video. If the appearance model is not confident, the rows are left '
+                            'unchanged. Needs --data (not --videos). Edits the written session in '
+                            'place and writes identity.json (and records the decision in '
+                            '[provenance]).')
     ident.add_argument('--identity-pixel', choices=('contrastive', 'g4'), default='contrastive',
-                       help='--identity: the pixel-ID net. contrastive (default): idtracker.ai-v6-style '
-                            'contrastive embedding (no global segments) on box-centred crops of 0.6 body '
-                            'length at 64 px with 360-degree rotation augmentation, k-means into N '
-                            'identities. g4: the earlier global-segment classifier on 44 px box crops '
-                            '(failed to bootstrap at 33 fish).')
+                       help='--identity: the appearance model. contrastive (default): a contrastive '
+                            'embedding of box crops, clustered into N identities. g4: an older '
+                            'classifier on smaller crops.')
     ident.add_argument('--identity-bar', choices=('video', 'frozen'), default='video',
-                       help="--identity: the gate's random-control bar. video (default): this video's own "
-                            '99th percentile of random columns; frozen: pooled draws from 4-23-animal '
-                            'videos (too high at 33 fish).')
+                       help="--identity: how confident the appearance model must be. video "
+                            "(default): a threshold measured on this video. frozen: a fixed "
+                            'threshold pooled from other videos (too strict for large groups).')
     ident.add_argument('--identity-n', type=int, default=0, metavar='N',
-                       help='--identity: number of identities for the pixel-ID net. 0 (default) = '
-                            '--max-animals when set, else the modal number of tracked rows per frame.')
+                       help='--identity: number of animals to tell apart. 0 (default) = '
+                            '--max-animals when set, else the usual number of tracked animals per frame.')
     ident.add_argument('--identity-slot-chunk', type=int, default=0, metavar='K',
                        help='--identity: decode at most K slots per tracktail call. 0 (default) = AUTO: '
                             'all decoded slots in one call (the identity-exact one) unless the memory '

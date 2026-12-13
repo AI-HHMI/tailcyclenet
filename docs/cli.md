@@ -1,8 +1,11 @@
 # Command reference
 
-Every command is `tailcyclenet <command>`, and `tailcyclenet <command> --help` lists all of its
-options. This page covers the ones you are likely to need. Defaults are chosen to work well for
-most data, so most runs need only a few flags.
+This page is for looking things up: every command, the options you are likely
+to need, and their defaults. The defaults work well for most data, so most
+runs need only a few flags. For a walkthrough, start with the
+[README](../README.md). Every command also explains itself with
+`tailcyclenet <command> --help`, which lists *all* options, including the ones
+this page leaves out.
 
 | command | what it does |
 |---|---|
@@ -61,6 +64,10 @@ On the command line only `--out`, `--iters` (default 8000) and `--device` can be
 ```bash
 tailcyclenet train-scorer --data my-dataset --checkpoint runs/my-pose --out runs/my-scorer
 ```
+
+The scorer learns which predictions your pose model tends to get wrong. See
+[the quality scorer](training.md#quality-scorer) for when it is worth training
+one.
 
 | option | meaning |
 |---|---|

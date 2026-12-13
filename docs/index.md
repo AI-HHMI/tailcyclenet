@@ -1,30 +1,36 @@
 # tailcyclenet documentation
 
-Start with the [README](../README.md): it walks through install, training and
-running a model in a few commands. These pages go deeper.
+New here? Start with the [README](../README.md): it takes you from install to
+your first predictions in a few commands. These pages help once you are past
+that, or when something goes wrong.
 
-| Page | Read it when you want to |
+## What do you want to do?
+
+| I want to... | Read |
 |---|---|
-| [Command reference](cli.md) | look up a command or an option, and its default |
-| [Training](training.md) | train a pose model, a detector or a quality scorer, or change training settings |
-| [Preparing data](data.md) | put your labels into the layout tailcyclenet reads, and check them |
-| [Annotation format](annotation_format.md) | read the full specification of the dataset files |
-| [Outputs](outputs.md) | understand the files `infer` writes, and load them in Python |
-| [Troubleshooting](troubleshooting.md) | run on a host without a GPU or without internet, pick GPUs, or fix an error |
+| get my first predictions | [the README](../README.md) |
+| look up a command, an option or its default | [command reference](cli.md) |
+| train a model, or change how it trains | [training your models](training.md) |
+| get my labels into the right layout | [preparing your data](data.md) |
+| know exactly what every file and column means | [annotation format](annotation_format.md) |
+| get the numbers out of a prediction folder | [what inference writes](outputs.md) |
+| track several animals and keep their identities | [several animals](cli.md#several-animals) |
+| fix an error, or run without a GPU or internet | [troubleshooting](troubleshooting.md) |
 
-## Getting help from the command line
+## Quick answers to common questions
 
-Every command prints its options and defaults:
+- Can I run without a GPU? [Yes](troubleshooting.md#can-i-run-without-a-gpu).
+- How do I use several GPUs? [Choosing GPUs](troubleshooting.md#how-do-i-choose-gpus-or-use-several).
+- My machine has no internet. [Work offline](troubleshooting.md#my-machine-has-no-internet).
+- Training stopped. [Continue it](troubleshooting.md#training-stopped-how-do-i-continue).
+- Which animal is which? [Animal ids](outputs.md#which-animal-is-which).
+
+## Help from the command line itself
+
+Every command prints its options and their defaults, so the answer is often
+one command away:
 
 ```bash
 tailcyclenet --help
 tailcyclenet infer --help
 ```
-
-## Quick links
-
-- Track several animals: [Several animals](cli.md#several-animals)
-- Run without a GPU: [Running without a GPU](troubleshooting.md#running-without-a-gpu)
-- Use several GPUs: [Choosing GPUs](troubleshooting.md#choosing-gpus-and-using-several)
-- Work offline: [No internet access](troubleshooting.md#no-internet-access)
-- Resume training: [Resuming or restarting training](troubleshooting.md#resuming-or-restarting-training)

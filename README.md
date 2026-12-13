@@ -44,7 +44,7 @@ pixi run tailcyclenet --help
 
 The first training run downloads the pretrained tracker from Hugging Face, and the first detector
 training run downloads ImageNet weights. On a machine without internet access, see
-[Troubleshooting](docs/troubleshooting.md#no-internet-access).
+[Troubleshooting](docs/troubleshooting.md#my-machine-has-no-internet).
 
 ## The workflow
 
@@ -76,7 +76,7 @@ my-dataset/
   test/
 ```
 
-See [Data format](docs/data.md) for how to get your labels into this layout, and the
+See [Preparing your data](docs/data.md) for how to get your labels into this layout, and the
 [full specification](docs/annotation_format.md) for every detail.
 
 ### 2. Train a pose model
@@ -90,7 +90,7 @@ checkpoints in `runs/my-pose/checkpoints/`, and picks up where it left off if yo
 command again. Logging goes to Weights & Biases; add `--no-wandb` if you do not use it.
 
 Useful options: `--iters` (training length, default 60000), `--devices` (number of GPUs),
-`--device cpu` (a quick test without a GPU). See [Training](docs/training.md).
+`--device cpu` (a quick test without a GPU). See [Training your models](docs/training.md).
 
 ### 3. Train an animal detector
 
@@ -138,7 +138,7 @@ calibration uses the [anipose](https://anipose.readthedocs.io) format.
 the session folder instead of `--videos`.
 
 The output is a folder in the same format as the input, with predicted keypoints in
-`points2d.pq` (2D) and `points3d.pq` (3D). See [Outputs](docs/outputs.md) for how to read them.
+`points2d.pq` (2D) and `points3d.pq` (3D). See [What inference writes](docs/outputs.md) for how to read them.
 
 ### 5. Several animals
 
@@ -189,9 +189,9 @@ the training state.
 
 - [Documentation index](docs/index.md)
 - [Command reference](docs/cli.md)
-- [Training and configuration](docs/training.md)
-- [Data format](docs/data.md) and the [full specification](docs/annotation_format.md)
-- [Outputs](docs/outputs.md)
+- [Training your models](docs/training.md)
+- [Preparing your data](docs/data.md) and the [full specification](docs/annotation_format.md)
+- [What inference writes](docs/outputs.md)
 - [Troubleshooting and FAQ](docs/troubleshooting.md)
 
 ## Development

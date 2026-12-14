@@ -143,6 +143,15 @@ def test_group_shorter_than_the_overlap(rat):
     assert out['pred'].shape[1] == 4
 
 
+def test_one_frame_windows_run_each_frame_on_its_own(rat16):
+    """`n_frames = 1` predicts every frame from a 2-frame window holding that frame twice."""
+    model, sess, registry, name = rat16
+    out = run_group(model, sess, 'g000', registry, name,
+                    _infer_cfg(anchor='none', n_frames=1, overlap=0))
+    assert out['pred'].shape[1] == 16
+    assert np.isfinite(out['pred']).any(axis=(0, 2, 3)).all(), 'a frame got no prediction'
+
+
 def test_kpt_chunk_matches_unchunked_end_to_end(mv):
     """Chunking is a memory knob, so it must not move the prediction by so much as an ulp."""
     model, sess, registry, name = mv

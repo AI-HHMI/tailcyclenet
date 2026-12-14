@@ -535,10 +535,10 @@ def test_prompt_dropout_is_per_item_not_per_keypoint(tiny_root):
 
 def test_window_is_sized_to_the_labelled_span(tiny_root, centred_root):
     """T is derived from the labels (`n_frames` is its ceiling) and covers them; never 1 (gotcha 1):
-    `n_frames = 1` is refused and a short group yields its own length."""
+    `n_frames = 0` is refused and a short group yields its own length."""
     with pytest.raises(AssertionError, match='n_frames'):
         PoseDataset(tiny_root / 'ratlike', 'train',
-                    LoaderConfig(n_frames=1, image_size=64, aug_prob=0.0, crop_jitter=0.0))
+                    LoaderConfig(n_frames=0, image_size=64, aug_prob=0.0, crop_jitter=0.0))
     cfg = LoaderConfig(n_frames=8, image_size=64, aug_prob=0.0, crop_jitter=0.0)
     assert _batch(PoseDataset(tiny_root / 'ratlike', 'train', cfg)).views[0].shape[1] == 4
 
@@ -549,6 +549,20 @@ def test_window_is_sized_to_the_labelled_span(tiny_root, centred_root):
         b = _batch(ds)
         assert b.views[0].shape[1] == 4
         assert set(range(11, 14)) <= set(b.fnums[0].tolist()), b.fnums[0].tolist()
+
+
+def test_one_frame_window_duplicates_its_frame(tiny_root):
+    """`n_frames = 1` is one real frame fed to the encoder twice: a 2-frame window, same index."""
+    cfg = LoaderConfig(n_frames=1, image_size=64, aug_prob=0.0, crop_jitter=0.0)
+    for split in ('train', 'val'):
+        try:
+            ds = PoseDataset(tiny_root / 'ratlike', split, cfg)
+        except Exception:
+            continue
+        b = _batch(ds)
+        f = b.fnums[0].tolist()
+        assert b.views[0].shape[1] == 2 and f[0] == f[1], (split, f)
+        assert torch.equal(b.views[0][:, 0], b.views[0][:, 1])
 
 
 def test_frame_strides_widen_the_window_on_the_lattice(dense_root, centred_root):

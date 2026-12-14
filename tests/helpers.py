@@ -327,7 +327,8 @@ def _scene(tmp_path_factory, kind, T):
 
 def _infer_cfg(**kw):
     kw.setdefault('overlap', 2)
-    return InferConfig(n_frames=4, image_size=64, min_crop_dim=16, device='cpu', **kw)
+    kw.setdefault('n_frames', 4)
+    return InferConfig(image_size=64, min_crop_dim=16, device='cpu', **kw)
 
 
 def _save_run(tmp_path, registry, model_cfg=SMALL):

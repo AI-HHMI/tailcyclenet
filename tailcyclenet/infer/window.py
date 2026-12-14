@@ -488,6 +488,8 @@ def _run_blocks(model, session: Session, gid: str, registry, dataset_name: str,
         frames = np.arange(start, min(start + cfg.n_frames, T_total))
         if len(frames) < 2:
             frames = np.clip(np.arange(start, start + 2), frame_start, T_total - 1)
+            if cfg.n_frames == 1:
+                frames = np.repeat(frames[:1], 2)   # `n_frames = 1`: the one frame, fed twice
         fl = frames - f0
         wl = wi - w0
         window_cams = session.cgroup(gid, frames)

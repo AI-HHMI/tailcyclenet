@@ -51,7 +51,10 @@ def _even_span(span, ceiling):
 
     EVEN because the scene encoder tokenises in tubelets of 2 (`gT = T // tubelet_size`), so an odd
     T silently drops tokens; FLOOR OF 2 because T = 1 gives `gT = 0` and a zero-length pos_embed.
+    A ceiling of 1 (`n_frames = 1`) is the one exception: `_frames` duplicates the frame to 2.
     """
+    if int(ceiling) == 1:
+        return 1
     hi = max(2, int(ceiling) - int(ceiling) % 2)
     return min(max(2, int(span) + int(span) % 2), hi)
 
@@ -211,16 +214,16 @@ class PoseDataset(Dataset):
         Side effects: reads every requested split label table; prints the box_source coverage per
         dataset.
 
-        `n_frames >= 2` (T = 1 gives a zero-length pos_embed); `box_source` is checked against
+        `n_frames >= 1` (1 is the duplicate-frame case: T = 1 would give a zero-length pos_embed); `box_source` is checked against
         `BOX_SOURCES`. `registry_base` makes ids APPEND-ONLY so embedding rows survive warm start.
         Keypoint ids are per SESSION (a session may reorder or subset the root's names), so an
         unmappable root, and a mode/table mismatch, fail here rather than mid-epoch. Dataset
         balancing is train-only, so a val/test window's identity stays tied to its index.
         """
-        assert cfg.n_frames >= 2, (
+        assert cfg.n_frames >= 1, (
             f'n_frames = {cfg.n_frames} is not usable: tracktail computes gT = T // tubelet_size '
             '(encoder_decoder.py:748), which is 0 at T=1 and yields a zero-length pos_embed. '
-            'Use n_frames >= 2; short groups are clamp-padded up to it.')
+            'Use n_frames >= 1: 1 duplicates its frame to 2, short groups are clamp-padded to 2.')
         assert cfg.box_source in BOX_SOURCES, \
             f'box_source must be one of {BOX_SOURCES}, got {cfg.box_source!r}'
         self.cfg = cfg
@@ -558,7 +561,7 @@ class PoseDataset(Dataset):
             lo += (anchor - lo) % s
             start = int(lo + s * rng.integers(0, (hi - lo) // s + 1)) if hi > lo else lo
         f = np.clip(np.arange(start, start + T * s, s), 0, group.n_frames - 1)
-        return f
+        return np.repeat(f, 2) if len(f) == 1 else f
 
     def _crop_pts(self, lab, a, frames, cam_ix):
         """One animal's stored boxes over a window, as points the crop rule can bound.

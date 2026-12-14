@@ -156,6 +156,23 @@ def test_last_n_zero_means_the_whole_encoder_trains(no_weights):
     assert all(p.requires_grad for p in model.scene_encoder.encoder.parameters())
 
 
+@pytest.mark.parametrize('arch', ('vjepa2',) + ALT)
+def test_staged_unfreeze_releases_the_whole_encoder(arch, no_weights):
+    """requires_grad = N (frozen until iteration N) + last_n 0: the whole encoder trains afterwards."""
+    model = _model(arch, video_encoder_requires_grad=5, video_encoder_finetune_last_n_layers=0)
+    enc = model.scene_encoder.encoder
+    model.train()
+    assert not any(p.requires_grad for p in enc.parameters())
+    assert not model.unfreeze_video_encoder(4)
+    assert model.unfreeze_video_encoder(5)
+    model.train()
+    assert all(p.requires_grad for p in enc.parameters())
+    assert all(m.training for m in enc.modules() if isinstance(m, torch.nn.BatchNorm2d))
+    scene = model.encode_scene([torch.randn(1, 4, 3, 64, 64) for _ in range(2)])
+    scene.float().square().mean().backward()
+    assert sum(p.grad is not None for p in enc.parameters()) > 5
+
+
 def test_vjepa2_stays_the_default_and_other_archs_are_refused_by_name():
     assert build_model({**SMALL, 'video_encoder_pretrained': False}, 4).video_encoder_arch == 'vjepa2'
     with pytest.raises(ValueError, match='video_encoder_arch'):

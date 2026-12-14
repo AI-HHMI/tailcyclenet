@@ -1,12 +1,13 @@
 # Pose-encoder ladder, rung 4: V-JEPA 2.1 ViT-L, RANDOM init (empty init: nothing loaded).
-# Layers over configs/base.toml. Every rung trains the WHOLE encoder from step 0 (the base recipe's
-# staged unfreeze at iteration 10000 never fires in a short run, which would compare frozen
-# encoders), at the base encoder lr scale, so the only difference between rungs is the encoder
-# architecture / initialisation.
+# Layers over configs/base.toml. Standard staged recipe for every rung (60k iterations): the encoder is frozen for
+# the first 10000 iterations (base video_encoder_requires_grad = 10000), then the WHOLE encoder trains for the
+# remaining 50000 (the base last-8-blocks rule does not exist for ResNet / CSPNeXt, so it is lifted for all rungs),
+# at the base encoder lr scale. The only difference between rungs is the encoder architecture / initialisation.
+# (The 3000-iteration screening runs used requires_grad = true, i.e. the whole encoder from step 0.)
 
 [model]
-video_encoder_requires_grad = true
-video_encoder_finetune_last_n_layers = 0   # 0 = omit: the whole encoder (stem + every block) trains
+video_encoder_requires_grad = 10000   # frozen until iteration 10000, then trainable
+video_encoder_finetune_last_n_layers = 0   # 0 = omit: once unfrozen the whole encoder (stem + every block) trains
 video_encoder_pretrained = false
 
 [training]

@@ -1,0 +1,16 @@
+# Pose-encoder ladder, rung 6c: rung 6 (tracktail-static init) with [data].n_frames = 2, i.e. 2-frame training windows instead of
+# the base ceiling of 12. Everything else is identical to rung 6, 3000 iterations.
+# Layers over configs/base.toml. Every rung trains the WHOLE encoder from step 0 (the base recipe's
+# staged unfreeze at iteration 10000 never fires in a short run, which would compare frozen
+# encoders), at the base encoder lr scale, so the only difference between rungs is the encoder
+# architecture / initialisation and the checkpoint.
+
+[data]
+n_frames = 2   # base ceiling is 12; a 2-frame clip is one tubelet of the V-JEPA encoder
+
+[model]
+video_encoder_requires_grad = true
+video_encoder_finetune_last_n_layers = 0   # 0 = omit: the whole encoder (stem + every block) trains
+
+[training]
+checkpoint_path = "ai-hhmi/tracktail-static"

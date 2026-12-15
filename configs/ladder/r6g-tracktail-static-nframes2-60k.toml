@@ -1,0 +1,16 @@
+# Pose-encoder ladder, rung 6 with [data].n_frames = 2 (60k iterations; rung 6 uses the base ceiling of 12).
+# Layers over configs/base.toml. Standard staged recipe for every rung (60k iterations): the encoder is frozen for
+# the first 10000 iterations (base video_encoder_requires_grad = 10000), then the WHOLE encoder trains for the
+# remaining 50000 (the base last-8-blocks rule does not exist for ResNet / CSPNeXt, so it is lifted for all rungs),
+# at the base encoder lr scale. The only difference between rungs is the encoder architecture / initialisation.
+# (The 3000-iteration screening runs used requires_grad = true, i.e. the whole encoder from step 0.)
+
+[data]
+n_frames = 2
+
+[model]
+video_encoder_requires_grad = 10000   # frozen until iteration 10000, then trainable
+video_encoder_finetune_last_n_layers = 0   # 0 = omit: once unfrozen the whole encoder (stem + every block) trains
+
+[training]
+checkpoint_path = "ai-hhmi/tracktail-static"

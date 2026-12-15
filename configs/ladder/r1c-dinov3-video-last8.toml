@@ -1,0 +1,15 @@
+# Pose-encoder ladder, rung 1c: rung 1b (DINOv3 video) with the standard base recipe, i.e. only the LAST 8 blocks (+ final norm) train after the 10k frozen iterations; DINOv3 ViT-L/16 inflated to video (3-D tubelet patch embed, joint space-time attention).
+# Layers over configs/base.toml. Standard staged recipe for every rung (60k iterations): the encoder is frozen for
+# the first 10000 iterations (base video_encoder_requires_grad = 10000), then the WHOLE encoder trains for the
+# remaining 50000 (the base last-8-blocks rule does not exist for ResNet / CSPNeXt, so it is lifted for all rungs),
+# at the base encoder lr scale. The only difference between rungs is the encoder architecture / initialisation.
+# (The 3000-iteration screening runs used requires_grad = true, i.e. the whole encoder from step 0.)
+
+[model]
+video_encoder_requires_grad = 10000   # frozen until iteration 10000, then trainable
+video_encoder_finetune_last_n_layers = 8   # base value: only the last 8 blocks + final norm train once unfrozen (patch embed and temporal embed stay at init)
+video_encoder_arch = "dinov3-video"
+video_encoder_pretrained = true
+
+[training]
+checkpoint_path = ""   # fresh decoder: nothing warm-started, the rung is only the encoder init

@@ -12,6 +12,10 @@ and `scene_encoder_for(arch, ...)` swaps the V-JEPA factory for them while the p
 Architectures (`[model].video_encoder_arch`):
 
     vjepa2        the default, untouched (tracktail's V-JEPA 2.1 ViT).
+    vjepa2-orig   the original V-JEPA 2 ViT-L (not 2.1): the same tracktail ViT (RoPE, tubelet 2,
+                  hierarchical taps) built for 256 px, pretrained from the `vitl.pt` encoder. The
+                  checkpoint's final `norm` initialises the last hierarchical norm; the other three, which
+                  only exist in 2.1, keep their identity init.
     dinov3-image  DINOv3 ViT-L/16, every frame encoded independently (tubelet 1).
     dinov3-video  DINOv3 ViT-L/16 inflated to video: Conv3d (2, 16, 16) patch embed (the 2-D
                   kernel replicated over time and divided by 2), joint space-time attention with the
@@ -39,12 +43,13 @@ import torch.nn.functional as F
 import torch.utils.checkpoint as ckpt
 from torch import nn
 
-ARCHS = ('vjepa2', 'dinov3-image', 'dinov3-video', 'resnet50', 'cspnext-m')
+ARCHS = ('vjepa2', 'vjepa2-orig', 'dinov3-image', 'dinov3-video', 'resnet50', 'cspnext-m')
 IMAGENET_ARCHS = ('dinov3-image', 'dinov3-video', 'resnet50', 'cspnext-m')
 
 # Where `video_encoder_pretrained = true` finds weights when `video_encoder_weights` is empty.
 # Environment variables win; the file names are the upstream ones so a torch hub cache works.
 DEFAULT_WEIGHTS = {
+    'vjepa2-orig': ('VJEPA2_VITL_WEIGHTS', 'vitl.pt', 'https://dl.fbaipublicfiles.com/vjepa2/vitl.pt'),
     'dinov3-image': ('DINOV3_VITL16_WEIGHTS', 'dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth', None),
     'dinov3-video': ('DINOV3_VITL16_WEIGHTS', 'dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth', None),
     'resnet50': ('RESNET50_WEIGHTS', 'resnet50-0676ba61.pth',
@@ -516,10 +521,38 @@ class CSPNeXtEncoder(_ConvBackbone):
         return self.tokens(h, B, T)
 
 
+# --------------------------------------------------------------------------- original V-JEPA 2
+
+def build_vjepa2_orig(version='large', pretrained=True, weights=''):
+    """tracktail's V-JEPA ViT configured like the original V-JEPA 2 (256 px, no modality embeds)."""
+    from tracktail.model import vjepa2 as vj
+    builder = {'large': vj.vit_large, 'base': vj.vit_base}.get(version)
+    if builder is None:
+        raise ValueError(f'vjepa2-orig: video_encoder_version must be large or base, got {version!r}')
+    enc = builder(patch_size=16, img_size=(256, 256), num_frames=64, tubelet_size=2, use_sdpa=True,
+                  use_silu=False, wide_silu=True, uniform_power=False, use_rope=True,
+                  interpolate_rope=True, modality_embedding=False)
+    if pretrained:
+        raw = torch.load(resolve_weights('vjepa2-orig', weights), map_location='cpu', mmap=True,
+                         weights_only=False)['encoder']
+        raw = vj._clean_backbone_key(raw)
+        last = len(enc.norms_block) - 1   # V-JEPA 2's final `norm` is the last-layer output norm
+        for k in ('weight', 'bias'):
+            raw[f'norms_block.{last}.{k}'] = raw.pop(f'norm.{k}')
+        res = enc.load_state_dict(raw, strict=False)
+        extra = [k for k in res.missing_keys if not k.startswith('norms_block.')]
+        if extra or res.unexpected_keys:
+            raise RuntimeError(f'V-JEPA 2 checkpoint mismatch: missing {extra}, '
+                               f'unexpected {res.unexpected_keys}')
+    return enc
+
+
 # --------------------------------------------------------------------------- factory + injection
 
 def build_scene_encoder(arch, version='large', pretrained=True, weights=''):
-    """The adapter for `arch` (never `vjepa2`). `pretrained` falsy => random init, nothing loaded."""
+    """The encoder for `arch` (never `vjepa2`). `pretrained` falsy => random init, nothing loaded."""
+    if arch == 'vjepa2-orig':
+        return build_vjepa2_orig(version, pretrained, weights)
     if arch in ('dinov3-image', 'dinov3-video'):
         if version not in DINO_SPECS:
             raise ValueError(f'{arch}: video_encoder_version must be one of {sorted(DINO_SPECS)}, '

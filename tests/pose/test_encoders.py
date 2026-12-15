@@ -14,7 +14,7 @@ from tailcyclenet.pose import encoders as E
 from tailcyclenet.pose.model import build_model
 from tests.helpers import SMALL
 
-ALT = ('resnet50', 'cspnext-m', 'dinov3-image', 'dinov3-video')
+ALT = ('resnet50', 'cspnext-m', 'dinov3-image', 'dinov3-video', 'vjepa2-orig')
 
 
 def _state(module):
@@ -50,6 +50,12 @@ def _stand_in_checkpoint(arch, tmp_path, seed=1234):
     if arch == 'resnet50':
         import torchvision
         torch.save(torchvision.models.resnet50(weights=None).state_dict(), path)
+    elif arch == 'vjepa2-orig':   # the V-JEPA 2 layout: module.backbone.* under 'encoder', no 2.1 extras
+        enc = E.build_scene_encoder(arch, 'base', False)
+        sd = {f'module.backbone.{k}': v for k, v in enc.state_dict().items() if not k.startswith('norms_block.')}
+        sd.update({f'module.backbone.norm.{k}': enc.state_dict()[f'norms_block.3.{k}'] + 1
+                   for k in ('weight', 'bias')})
+        torch.save({'encoder': sd}, path)
     elif arch == 'cspnext-m':
         enc = E.CSPNeXtEncoder()
         torch.save({'state_dict': {f'backbone.{k}': v for k, v in enc.state_dict().items()}}, path)
@@ -94,10 +100,10 @@ def test_pretrained_load_is_exact_and_random_is_not_a_noop(arch, tmp_path):
     ckpt = _stand_in_checkpoint(arch, tmp_path)
     loaded = _state(_build(arch, pretrained=True, weights=str(ckpt)))
     raw = torch.load(ckpt, map_location='cpu', weights_only=False)
-    raw = raw.get('state_dict', raw)
+    raw = raw['encoder'] if arch == 'vjepa2-orig' else raw.get('state_dict', raw)
     n = 0
     for k, v in raw.items():
-        k = k[len('backbone.'):] if k.startswith('backbone.') else k
+        k = k.replace('module.', '').replace('backbone.', '')
         if arch == 'resnet50':   # torchvision names -> the encoder's stem.N / layers.N-1
             k = (k.replace('conv1.', 'stem.0.', 1).replace('bn1.', 'stem.1.', 1) if
                  k.startswith(('conv1.', 'bn1.')) else
@@ -106,6 +112,18 @@ def test_pretrained_load_is_exact_and_random_is_not_a_noop(arch, tmp_path):
             torch.testing.assert_close(loaded[k], v, rtol=0, atol=0)
             n += 1
     assert n > 10
+    if arch == 'vjepa2-orig':   # the checkpoint's final norm lands on the last hierarchical norm
+        torch.testing.assert_close(loaded['norms_block.3.bias'], raw['module.backbone.norm.bias'], rtol=0, atol=0)
+
+
+def test_vjepa2_orig_rejects_a_checkpoint_that_does_not_fit(tmp_path):
+    enc = E.build_scene_encoder('vjepa2-orig', 'base', False)
+    sd = {f'module.backbone.{k}': v for k, v in enc.state_dict().items()
+          if k != 'blocks.0.attn.qkv.bias' and not k.startswith('norms_block.')}
+    sd.update({f'module.backbone.norm.{k}': torch.zeros(768) for k in ('weight', 'bias')})
+    torch.save({'encoder': sd}, tmp_path / 'bad.pt')
+    with pytest.raises(RuntimeError, match='mismatch'):
+        E.build_vjepa2_orig('base', True, str(tmp_path / 'bad.pt'))
 
 
 def test_unknown_arch_and_missing_weights_are_refused(monkeypatch, tmp_path):
@@ -121,7 +139,7 @@ def test_unknown_arch_and_missing_weights_are_refused(monkeypatch, tmp_path):
 
 def _model(arch, **over):
     cfg = {**SMALL, 'video_encoder_arch': arch, 'video_encoder_pretrained': False,
-           'video_encoder_hierarchical': arch in ('vjepa2', 'dinov3-image', 'dinov3-video'),
+           'video_encoder_hierarchical': arch in ('vjepa2', 'vjepa2-orig', 'dinov3-image', 'dinov3-video'),
            'video_encoder_requires_grad': True, 'query_encoder': 'wide', **over}
     return build_model(cfg, n_keypoints=4)
 

@@ -1,0 +1,12 @@
+# Pose-encoder ladder, rung 5b: the ORIGINAL V-JEPA 2 ViT-L (not 2.1), pretrained encoder + fresh decoder.
+# Same recipe as rung 5 (frozen 10000 iterations, then the whole encoder trains); only the encoder weights differ.
+# Weights: $VJEPA2_VITL_WEIGHTS, else <torch hub dir>/checkpoints/vitl.pt, else downloaded from dl.fbaipublicfiles.com.
+
+[model]
+video_encoder_arch = "vjepa2-orig"
+video_encoder_requires_grad = 10000   # frozen until iteration 10000, then trainable
+video_encoder_finetune_last_n_layers = 0   # 0 = omit: once unfrozen the whole encoder trains
+video_encoder_pretrained = true
+
+[training]
+checkpoint_path = ""   # fresh decoder: nothing warm-started, the rung is only the encoder init

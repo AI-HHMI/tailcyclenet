@@ -1,0 +1,6 @@
+# Pose-encoder ladder, rung 6e: tracktail-static warm start with the standard base recipe unchanged:
+# encoder frozen for 10000 iterations, then only the last 8 of 24 blocks train (base.toml defaults).
+# Same as r6 except the last-8-blocks rule is kept instead of the whole encoder.
+
+[training]
+checkpoint_path = "ai-hhmi/tracktail-static"

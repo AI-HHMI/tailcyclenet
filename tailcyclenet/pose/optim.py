@@ -19,7 +19,7 @@ KNOWN_OPTIMIZER_KEYS = frozenset({
     'learning_rate', 'kpt_lr', 'encoder_lr_scale', 'weight_decay', 'warmup_steps',
     'beta1', 'beta2',
     'muon_schedulefree', 'muon_lr_scale', 'muon_momentum', 'muon_warmup_steps',
-    'muon_adjust_lr_fn',
+    'muon_adjust_lr_fn', 'muon_ns_steps',
 })
 
 # The six routes a parameter can take. Order is the order the groups are BUILT in, which is the
@@ -170,6 +170,12 @@ def build_muon(model, fresh: set[str], cfg: dict) -> PoseDualOptimizer:
     muon_scale = float(cfg.get('muon_lr_scale', 1.0))
     momentum = float(cfg.get('muon_momentum', 0.95))
     adj = str(cfg.get('muon_adjust_lr_fn', 'match_rms_adamw'))
+    # Newton-Schulz iterations per matrix. torch's default (5) keeps the update exactly as before;
+    # fewer steps is cheaper and changes the orthogonalised update (a math change, not a speedup
+    # that keeps training equivalent).
+    ns_steps = int(cfg.get('muon_ns_steps', 5))
+    if ns_steps < 1:
+        raise ValueError(f'[training.optimizer].muon_ns_steps must be >= 1, got {ns_steps}')
     sf = bool(cfg.get('muon_schedulefree', True))
     warmup = int(cfg.get('warmup_steps', 0))
     muon_warmup = int(cfg.get('muon_warmup_steps', 0))
@@ -200,11 +206,11 @@ def build_muon(model, fresh: set[str], cfg: dict) -> PoseDualOptimizer:
                                  warmup_steps=warmup, betas=betas)
     if sf:
         base_muon = TorchMuon([g for g in muon_groups if g['params']], lr=lr, weight_decay=0.0,
-                              momentum=momentum, adjust_lr_fn=adj)
+                              momentum=momentum, adjust_lr_fn=adj, ns_steps=ns_steps)
         opt_muon = ScheduleFreeWrapper(base_muon, momentum=0.9, weight_decay_at_y=wd)
     else:
         opt_muon = TorchMuon([g for g in muon_groups if g['params']], lr=lr, weight_decay=wd,
-                             momentum=momentum, adjust_lr_fn=adj)
+                             momentum=momentum, adjust_lr_fn=adj, ns_steps=ns_steps)
 
     print(f'optimizer: muon (schedulefree={sf}, adjust_lr_fn={adj!r}) | '
           f'muon_dec {len(muon_dec)} @ {lr * muon_scale:g}, '

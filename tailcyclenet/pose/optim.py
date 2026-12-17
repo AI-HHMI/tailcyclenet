@@ -170,10 +170,10 @@ def build_muon(model, fresh: set[str], cfg: dict) -> PoseDualOptimizer:
     muon_scale = float(cfg.get('muon_lr_scale', 1.0))
     momentum = float(cfg.get('muon_momentum', 0.95))
     adj = str(cfg.get('muon_adjust_lr_fn', 'match_rms_adamw'))
-    # Newton-Schulz iterations per matrix. torch's default (5) keeps the update exactly as before;
-    # fewer steps is cheaper and changes the orthogonalised update (a math change, not a speedup
-    # that keeps training equivalent).
-    ns_steps = int(cfg.get('muon_ns_steps', 5))
+    # Newton-Schulz iterations per matrix. Default 4 (torch's default is 5): one fewer step is
+    # cheaper and changes the orthogonalised update, so it is a math change, not an equivalent
+    # speedup. Set muon_ns_steps = 5 to keep the torch update exactly.
+    ns_steps = int(cfg.get('muon_ns_steps', 4))
     if ns_steps < 1:
         raise ValueError(f'[training.optimizer].muon_ns_steps must be >= 1, got {ns_steps}')
     sf = bool(cfg.get('muon_schedulefree', True))

@@ -1,5 +1,5 @@
-"""The Newton-Schulz step count is a config knob: torch's default 5 unless `muon_ns_steps` says
-otherwise, validated, and it changes the Muon update (a math change, not an equivalent speedup)."""
+"""The Newton-Schulz step count is a config knob: default 4 unless `muon_ns_steps` says otherwise
+(torch's own default is 5), validated, and it changes the Muon update (a math change, not an equivalent speedup)."""
 import copy
 
 import pytest
@@ -20,15 +20,15 @@ def test_ns_steps_is_a_known_optimizer_key():
 
 
 @pytest.mark.parametrize('sf', [True, False])
-def test_ns_steps_defaults_to_torch_five(sf):
+def test_ns_steps_defaults_to_four(sf):
     opt = build_muon(Tiny(), fresh=set(), cfg=_optim_cfg(muon_schedulefree=sf))
-    assert _torch_muon(opt).defaults['ns_steps'] == 5
+    assert _torch_muon(opt).defaults['ns_steps'] == 4
 
 
 @pytest.mark.parametrize('sf', [True, False])
 def test_ns_steps_is_read_from_config(sf):
-    opt = build_muon(Tiny(), fresh=set(), cfg=_optim_cfg(muon_schedulefree=sf, muon_ns_steps=3))
-    assert _torch_muon(opt).defaults['ns_steps'] == 3
+    opt = build_muon(Tiny(), fresh=set(), cfg=_optim_cfg(muon_schedulefree=sf, muon_ns_steps=5))
+    assert _torch_muon(opt).defaults['ns_steps'] == 5
 
 
 def test_ns_steps_below_one_is_refused():

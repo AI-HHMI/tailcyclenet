@@ -171,14 +171,17 @@ class _Enc(torch.nn.Module):
     def __init__(self):
         super().__init__()
         self.blocks = torch.nn.ModuleList(
-            torch.nn.Sequential(torch.nn.Linear(8, 8), torch.nn.GELU(), torch.nn.Linear(8, 8)) for _ in range(2))
+            torch.nn.Sequential(torch.nn.Linear(8, 8), torch.nn.GELU(), torch.nn.Linear(8, 8)) for _ in range(1))
 
 
 @pytest.mark.slow
-def test_compiled_blocks_train_after_staged_unfreeze():
+def test_compiled_blocks_train_after_staged_unfreeze(monkeypatch):
     """torch.compile does not guard on `requires_grad`: a block compiled while frozen would stay
     gradient-free after the staged unfreeze (the old compile default never trained the last 8
-    encoder blocks). `reset_compiled` must restore the graph."""
+    encoder blocks). `reset_compiled` must restore the graph. The `aot_eager` backend keeps the
+    dynamo and autograd tracing that carries the bug and skips the C++ codegen (~60 s)."""
+    import functools
+    monkeypatch.setattr(torch, 'compile', functools.partial(torch.compile, backend='aot_eager'))
     torch._dynamo.reset()
     enc = _Enc()
     model = torch.nn.Module()

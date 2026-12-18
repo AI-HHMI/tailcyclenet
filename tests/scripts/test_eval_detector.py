@@ -27,7 +27,7 @@ def test_eval_detector_deploy_prints_the_scored_t_under_det_max_frames(tmp_path,
         '--n-frames', '2', '--overlap', '0', '--det-max-frames', '2'])
     eval_detector.main()
     out = capsys.readouterr().out
-    line = next(ln for ln in out.splitlines() if '/g' in ln and ln.strip()[0] != '=')
+    line = next(ln for ln in out.splitlines() if ln.startswith('s1/'))
     assert line.split()[1] == '2', f'expected the truncated T=2 in {line!r}'
 
 

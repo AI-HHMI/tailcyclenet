@@ -18,6 +18,65 @@ from tests.helpers import (
 torch.set_num_threads(4)
 
 
+@pytest.fixture(scope='session', autouse=True)
+def _short_mp_tmp():
+    """Point multiprocessing's socket directory at a short path for the whole session.
+
+    DataLoader workers (forkserver, spawn, and plain fork once a tensor is shared) rendezvous over
+    an AF_UNIX socket under the temp dir, and a socket path is capped at 108 chars. A checkout deep
+    in a long worktree path, with an unwritable `/tmp` so that pytest's temp root falls back to the
+    cwd, overflows it with `OSError: AF_UNIX path too long`; the loader then waits forever for a
+    worker that never got its batch (every in-process detector train test hung that way).
+    """
+    import multiprocessing.process
+    import multiprocessing.util
+    import shutil
+    import tempfile
+
+    cfg = multiprocessing.process.current_process()._config
+    shipped = cfg.get('tempdir')
+    short = None
+    for base in ('/tmp', '/dev/shm'):
+        try:
+            short = tempfile.mkdtemp(prefix='mp', dir=base)
+            break
+        except OSError:
+            continue
+    if short is not None:
+        cfg['tempdir'] = short
+        multiprocessing.util.Finalize(None, shutil.rmtree, (short, True), exitpriority=-100)
+    yield
+    if short is not None:
+        if shipped is None:
+            cfg.pop('tempdir', None)
+        else:
+            cfg['tempdir'] = shipped
+
+
+@pytest.fixture(scope='session', autouse=True)
+def _shm_manager_needs_tmp():
+    """Share tensors by file descriptor when `/tmp` is not writable.
+
+    `pose.train` sets the `file_system` sharing strategy at import, and that strategy starts
+    `torch_shm_manager`, which makes its socket directory under a hard-coded `/tmp`. Without a
+    writable `/tmp` every test that sends a tensor to a DataLoader worker then fails with
+    `could not generate a random directory for manager socket`, depending on which test files
+    shared the process. The setter is wrapped so a later import cannot switch it back.
+    """
+    import os
+
+    import torch.multiprocessing as tmp
+
+    if os.access('/tmp', os.W_OK):
+        yield
+        return
+    real = tmp.set_sharing_strategy
+    tmp.set_sharing_strategy = lambda name: real('file_descriptor')
+    real('file_descriptor')
+    yield
+    tmp.set_sharing_strategy = real
+
+
 @pytest.fixture(autouse=True)
 def _small_hybrid_detector(monkeypatch):
     """Build every test `hybrid` detector at a test width: the shipped one is ~54M params, and the

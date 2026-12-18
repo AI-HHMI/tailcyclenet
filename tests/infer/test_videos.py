@@ -210,9 +210,11 @@ def test_the_cli_runs_end_to_end_from_videos(cli, monkeypatch, tmp_path):
     (['--videos', '/tmp/y.mp4'], 'needs a box source'),
     (['--data', '/tmp/x', '--calibration', '/tmp/c.toml'], 'only means anything with --videos'),
 ])
-def test_the_two_input_paths_are_exclusive_and_both_named(cli, monkeypatch, capsys, argv, expect):
+def test_the_two_input_paths_are_exclusive_and_both_named(cli, monkeypatch, capsys, tmp_path,
+                                                          argv, expect):
     """`--data`/`--videos` are exactly-one-of and the refusal names both."""
-    monkeypatch.setattr(sys, 'argv', ['infer.py', '--run', '/tmp/r', '--out', '/tmp/o'] + argv)
+    monkeypatch.setattr(sys, 'argv', ['infer.py', '--run', '/tmp/r', '--out', str(tmp_path / 'o')]
+                        + argv)
     with pytest.raises(SystemExit) as exc:
         cli.main()
     captured = capsys.readouterr().err

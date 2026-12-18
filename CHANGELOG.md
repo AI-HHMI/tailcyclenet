@@ -1,10 +1,27 @@
 # Changelog
 
-## Unreleased
+## 0.6.3 (2026-12-18)
+
+### Behaviour changes (pose training defaults differ from 0.6.2)
+The pose training defaults in `configs/base.toml` changed, so a run started with the defaults trains differently from a 0.6.2 run. To reproduce a 0.6.2 run, set the 0.6.2 value shown in brackets.
+- Seed: `[training].seed` defaults to 0, which draws a fresh seed from OS entropy at every launch, a resume included, so a resumed run no longer replays its first data stream. The drawn value is written to `provenance.toml` as `seed_used`. Any other integer fixes the seed (0.6.2 used 23).
+- Augmentation: `aug_prob` 0.25 (was 0.4) and `aug_rotation_deg` 45 (was 180). Rotation 180 stalled some seeds for more than 10k iterations.
+- Encoder unfreeze: `video_encoder_requires_grad` 2000 (was 10000), `video_encoder_finetune_last_n_layers` 12 (was 8) and `encoder_lr_scale` 1.0 (was 0.1), so the encoder trains at full learning rate from iteration 2000 (60k runs, 2 seeds, tracktail-static init).
+- Prompt dropout: `prompt_dropout` 0.8 (was 0.5), `box_prompt_dropout` 0.1 (was 0.3) and `mode_3d_frac` 0.9 (was 0.7).
+- Optimizer: `weight_decay` 0.02 (was 0.002), and `warmup_steps` and `muon_warmup_steps` 2000 (were 500).
+- Muon Newton-Schulz steps default to 4 (was torch's 5), set by the new key `[training.optimizer].muon_ns_steps`. Four steps change the orthogonalised update, so this is a change to the math, not an equivalent speedup. Set `muon_ns_steps = 5` to keep the torch update.
+
+### New
+- `n_frames = 1` trains and infers on single-frame windows.
+- Pose encoder ladder: new encoder architectures in `tailcyclenet/pose/encoders.py` (DINOv3 image and video, ResNet-50, CSPNeXt-m, the original V-JEPA 2 ViT-L, and random-init variants). The rung configs are in `configs/ladder/`.
+- `seed_used` in `provenance.toml` records the seed each run drew.
 
 ### Documentation
 - The README is rewritten for users: install, the train-and-run workflow, several animals, and checking results. New pages in `docs/`: an index, a command reference, training, preparing data, outputs, and troubleshooting (no GPU, choosing GPUs, offline use, library errors).
 - Help text: `infer --refine` now says it is off by default in 2D and 3D (it used to say on in 3D). `--refine-px`, `--box-prompt`, `--anchor`, `--precision`, `--camera-batch` and the `--identity` options are reworded in plain words, and `infer --device`, `infer --max-animals`, `score --device/--top/--limit`, `render --fps/--max-side`, `train --no-warm-start` and the `eval` arguments gained help. `tailcyclenet render --help` shows its own name. No behaviour change.
+
+### Lint
+- Comment-lint findings are moved from comments into docstrings in `infer/window.py`, `pose/encoders.py`, `pose/optim.py` and `configs/base.toml`. No behaviour change.
 
 ## 0.6.2 (2026-12-11)
 

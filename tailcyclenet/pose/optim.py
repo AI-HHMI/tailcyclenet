@@ -159,6 +159,10 @@ def build_muon(model, fresh: set[str], cfg: dict) -> PoseDualOptimizer:
     (a frozen param is in no group, which is why the staged unfreeze must add new groups). The
     schedule-free wrapper applies decoupled weight decay at the y point; the per-group value
     drives Muon's own decay -- mirroring the reference's arm.
+
+    Newton-Schulz iterations per matrix: `[training.optimizer].muon_ns_steps`, default 4 (torch's
+    default is 5). One fewer step is cheaper and changes the orthogonalised update, so it is a math
+    change, not an equivalent speedup. Set muon_ns_steps = 5 to keep the torch update exactly.
     """
     from torch.optim import Muon as TorchMuon
     from schedulefree import AdamWScheduleFree, ScheduleFreeWrapper
@@ -170,9 +174,6 @@ def build_muon(model, fresh: set[str], cfg: dict) -> PoseDualOptimizer:
     muon_scale = float(cfg.get('muon_lr_scale', 1.0))
     momentum = float(cfg.get('muon_momentum', 0.95))
     adj = str(cfg.get('muon_adjust_lr_fn', 'match_rms_adamw'))
-    # Newton-Schulz iterations per matrix. Default 4 (torch's default is 5): one fewer step is
-    # cheaper and changes the orthogonalised update, so it is a math change, not an equivalent
-    # speedup. Set muon_ns_steps = 5 to keep the torch update exactly.
     ns_steps = int(cfg.get('muon_ns_steps', 4))
     if ns_steps < 1:
         raise ValueError(f'[training.optimizer].muon_ns_steps must be >= 1, got {ns_steps}')

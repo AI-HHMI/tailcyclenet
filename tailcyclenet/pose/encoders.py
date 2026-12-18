@@ -12,24 +12,19 @@ and `scene_encoder_for(arch, ...)` swaps the V-JEPA factory for them while the p
 Architectures (`[model].video_encoder_arch`):
 
     vjepa2        the default, untouched (tracktail's V-JEPA 2.1 ViT).
-    vjepa2-orig   the original V-JEPA 2 ViT-L (not 2.1): the same tracktail ViT (RoPE, tubelet 2,
-                  hierarchical taps) built for 256 px, pretrained from the `vitl.pt` encoder. The
-                  checkpoint's final `norm` initialises the last hierarchical norm; the other three, which
-                  only exist in 2.1, keep their identity init.
+    vjepa2-orig   the original V-JEPA 2 ViT-L (not 2.1): tracktail's ViT (RoPE, tubelet 2, hierarchical
+                  taps) at 256 px, pretrained from `vitl.pt`; see `build_vjepa2_orig` for the final-norm init.
     dinov3-image  DINOv3 ViT-L/16, every frame encoded independently (tubelet 1).
     dinov3-video  DINOv3 ViT-L/16 inflated to video: Conv3d (2, 16, 16) patch embed (the 2-D
-                  kernel replicated over time and divided by 2), joint space-time attention with the
-                  spatial RoPE tiled over time, a learned temporal embedding (zero at pretrained
-                  init), tubelet 2.
+                  kernel replicated over time and divided by 2), joint space-time attention with the spatial
+                  RoPE tiled over time, a learned temporal embedding (zero at pretrained init), tubelet 2.
     resnet50      torchvision ResNet-50, layer4 dilated to stride 16, per frame (tubelet 1).
-    cspnext-m     RTMPose's CSPNeXt-m backbone (pure torch, mmpose key names), stage 4 kept at
-                  stride 16, per frame (tubelet 1).
+    cspnext-m     RTMPose's CSPNeXt-m backbone (pure torch, mmpose key names), stage 4 kept at stride 16, per frame (tubelet 1).
 
 Initialisation. `video_encoder_pretrained = false` builds the architecture with its own fresh random
-init and loads NOTHING (this is what an empty init means; `video_encoder_weights` is ignored).
-`true` loads the architecture's pretrained weights from `video_encoder_weights` when given, else
-from the default location listed in `DEFAULT_WEIGHTS`. Random init uses the global torch RNG, so
-`torch.manual_seed(n)` before the build reproduces it.
+init and loads NOTHING (`video_encoder_weights` is ignored). `true` loads the architecture's
+pretrained weights from `video_encoder_weights` when given, else from `DEFAULT_WEIGHTS`. Random init
+uses the global torch RNG, so `torch.manual_seed(n)` before the build reproduces it.
 
 Image-style backbones (ResNet, CSPNeXt) are not hierarchical: set `video_encoder_hierarchical = false`.
 """
@@ -524,7 +519,11 @@ class CSPNeXtEncoder(_ConvBackbone):
 # --------------------------------------------------------------------------- original V-JEPA 2
 
 def build_vjepa2_orig(version='large', pretrained=True, weights=''):
-    """tracktail's V-JEPA ViT configured like the original V-JEPA 2 (256 px, no modality embeds)."""
+    """tracktail's V-JEPA ViT configured like the original V-JEPA 2 (256 px, no modality embeds).
+
+    The checkpoint's final `norm` initialises the last hierarchical output norm; the other three,
+    which only exist in 2.1, keep their identity init.
+    """
     from tracktail.model import vjepa2 as vj
     builder = {'large': vj.vit_large, 'base': vj.vit_base}.get(version)
     if builder is None:
@@ -536,7 +535,7 @@ def build_vjepa2_orig(version='large', pretrained=True, weights=''):
         raw = torch.load(resolve_weights('vjepa2-orig', weights), map_location='cpu', mmap=True,
                          weights_only=False)['encoder']
         raw = vj._clean_backbone_key(raw)
-        last = len(enc.norms_block) - 1   # V-JEPA 2's final `norm` is the last-layer output norm
+        last = len(enc.norms_block) - 1
         for k in ('weight', 'bias'):
             raw[f'norms_block.{last}.{k}'] = raw.pop(f'norm.{k}')
         res = enc.load_state_dict(raw, strict=False)

@@ -7,8 +7,9 @@
 n_frames = 12               # a CEILING: a train window is sized to the labelled span it covers; 12 keeps the full-frame working set across refine passes affordable.
 image_size = 256
 balance_datasets = true
-aug_prob = 0.4
-aug_rotation_deg = 180.0
+# aug_prob .25 + rotation 45 (was .4 / 180): measured on rat7m-sub1024 and 3dpop-sub1024 at 20k, 4 seeds; rotation 180 stalled some seeds for 10k+ iterations.
+aug_prob = 0.25
+aug_rotation_deg = 45.0
 # Train-only grayscale conversion; zero disables it.
 grayscale_prob = 0.2
 # Train-only black <-> white color inversion; zero disables it.
@@ -59,9 +60,10 @@ lift_head_width = 256
 
 video_encoder_version = "large"
 # STAGED UNFREEZE, the only statement about the encoder's gradient state (the old `freeze_encoder` is gone): a bool = never / from step 0; an INT = the iteration to unfreeze at; `false` reproduces the old arm exactly.
-video_encoder_requires_grad = 10000
-# The last 8 of ViT-L's 24 blocks plus (repo-local) the hierarchical output norms inside the range, which upstream would leave frozen behind a trainable block. Omit to train the whole encoder.
-video_encoder_finetune_last_n_layers = 8
+# Unfreeze at 2000 with 12 blocks at encoder_lr_scale 1.0 (was 10000 / 8 / 0.1): 60k, 2 seeds, tracktail-static init, oracle boxes: 3DPop val/test 9.43/9.33 mm, Rat7M 3.45/9.18 mm.
+video_encoder_requires_grad = 2000
+# The last 12 of ViT-L's 24 blocks plus (repo-local) the hierarchical output norms inside the range, which upstream would leave frozen behind a trainable block. Omit to train the whole encoder.
+video_encoder_finetune_last_n_layers = 12
 video_encoder_hierarchical = true
 soft_argmax_temperature_learnable = true
 stride_length = 12          # kept equal to [data].n_frames by convention; nothing refuses a disagreement, and with current tracktail parameters it has no effect
@@ -122,8 +124,8 @@ train_metric_freq = 1
 optimizer = "muon"
 learning_rate = 1e-4        # the value every run on record used
 kpt_lr = 5e-4               # fresh params (identity table, no-query tokens, gate) learn faster
-# LIVE from the unfreeze iteration, not inert: the encoder groups are created at this scale (1e-5) at the unfreeze, with their own warmup from a fresh k = 0.
-encoder_lr_scale = 0.1
+# LIVE from the unfreeze iteration, not inert: the encoder groups are created at this scale (1e-4) at the unfreeze, with their own warmup from a fresh k = 0.
+encoder_lr_scale = 1.0
 weight_decay = 0.002
 warmup_steps = 500          # drives the AdamW-SF half's warmup
 beta1 = 0.9

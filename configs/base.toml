@@ -104,7 +104,8 @@ depth_log_max = 2.5
 
 [training]
 n_iterations = 60000
-seed = 23
+# 0 = draw a fresh seed from OS entropy at every launch (tracktail's convention), so a resumed run keeps sampling new data instead of replaying its first stream; the drawn value is written to provenance.toml as seed_used. Set any other integer for a fixed seed (pre-2026-12-18 runs used 23).
+seed = 0
 # The base tracker this finetunes from; this Hugging Face repo is downloaded and cached on first launch. A local checkpoint folder is also accepted.
 checkpoint_path = "ai-hhmi/tracktail-static-animal"
 max_grad_norm = 10.0

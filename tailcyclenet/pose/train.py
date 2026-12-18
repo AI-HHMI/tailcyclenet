@@ -74,6 +74,17 @@ def has_val_split(root: Path) -> bool:
         (c / 'val').is_dir() for c in root.iterdir() if c.is_dir())
 
 
+def resolve_seed(seed) -> int:
+    """`[training].seed`, with tracktail's convention: 0 (or unset) draws a fresh seed from OS
+    entropy, so every launch -- a resume included -- samples a new stream instead of replaying the
+    one it started with; any other value passes through unchanged. The drawn value lies in
+    [1, 2**32 - 1] (a valid numpy seed that never re-triggers the sentinel) and is recorded in
+    `provenance.toml` as `seed_used`."""
+    if not seed:
+        return int.from_bytes(os.urandom(4), 'little') % (2 ** 32 - 1) + 1
+    return int(seed)
+
+
 def sampler_generator(seed: int, rank: int, world: int, first_step: int):
     """The train sampler's RNG. A fresh run keeps the stream it always had (the global RNG at one
     rank, `seed + rank` above); a resume at `first_step > 0` draws a NEW stream keyed on where it
@@ -694,8 +705,13 @@ def main(argv: list[str] | None = None):
     opt_cfg = train_cfg['optimizer']
     n_iter = int(train_cfg['n_iterations'])
     device = fabric.device
-    torch.manual_seed(int(train_cfg.get('seed', 23)))
-    np.random.seed(int(train_cfg.get('seed', 23)))
+    seed = resolve_seed(train_cfg.get('seed', 0))
+    if world > 1:
+        seed = int(fabric.broadcast(seed, src=0))
+    fabric.print(f'seed: {seed}' + ('' if train_cfg.get('seed') else
+                                     ' (drawn at random: [training].seed = 0)'))
+    torch.manual_seed(seed)
+    np.random.seed(seed)
 
     lc = loader_config_from(data_cfg)
     lc = replace(lc, box_prompt=config['model'].get('box_prompt', 'none'),
@@ -755,7 +771,7 @@ def main(argv: list[str] | None = None):
 
     local_iters = dist_utils.per_rank(n_iter, world)
     first_step = dist_utils.ceil_div(start_it, world)
-    gen = sampler_generator(int(train_cfg.get('seed', 23)), fabric.global_rank, world, first_step)
+    gen = sampler_generator(seed, fabric.global_rank, world, first_step)
     loader = train_loader(train_ds, nw, local_iters, first_step, gen)
 
     speed = apply_training_speedups(raw, train_cfg, device.type)
@@ -768,6 +784,7 @@ def main(argv: list[str] | None = None):
     if is0:
         save_run_meta(run, config, registry, extra={
             'world_size': world, 'devices': str(args.devices), 'precision': args.precision,
+            'seed_used': seed,
             'speed': speed,
             'lr_effective': float(opt_cfg_scaled['learning_rate']),
             'kpt_lr_effective': float(opt_cfg_scaled.get('kpt_lr',
